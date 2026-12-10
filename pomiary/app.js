@@ -1,0 +1,559 @@
+"use strict";
+// Protokół pomiarów – paczkomaty seria 13 NG Outdoor.
+// Strona niczego nie wymyśla: wartości pomiarów pochodzą wyłącznie od użytkownika
+// (wpisane, podyktowane lub odczytane ze zdjęcia). Liczy tylko wartości pochodne (Rx, R, Ia, Zs dop.).
+
+const $ = (id) => document.getElementById(id);
+const toN = (v) => {
+  const s = String(v ?? "").replace(/\s/g, "").replace(",", ".").replace(/^[<>≥≤]=?/, "");
+  if (s === "") return null;
+  const n = parseFloat(s);
+  return isNaN(n) ? NaN : n;
+};
+const fmt = (n, d = 2) => Number(n).toFixed(d).replace(".", ",");
+const pusty = (id) => String($(id).value).trim() === "";
+
+function komunikat(txt, ms = 3500) {
+  const k = $("komunikat");
+  k.textContent = txt;
+  k.style.display = "block";
+  clearTimeout(komunikat.t);
+  komunikat.t = setTimeout(() => (k.style.display = "none"), ms);
+}
+
+// ---------- DATA ----------
+function ustawDzisiaj() {
+  const d = new Date();
+  if (pusty("data_dd")) $("data_dd").value = String(d.getDate()).padStart(2, "0");
+  if (pusty("data_mm")) $("data_mm").value = String(d.getMonth() + 1).padStart(2, "0");
+  if (pusty("data_rr")) $("data_rr").value = String(d.getFullYear());
+}
+function dataPomiaru() {
+  const d = +$("data_dd").value, m = +$("data_mm").value, r = +$("data_rr").value;
+  if (!d || !m || !r) return null;
+  return new Date(r < 100 ? 2000 + r : r, m - 1, d);
+}
+
+// ---------- PAMIĘĆ PRZYRZĄDU ----------
+document.querySelectorAll(".zapamietaj").forEach((el) => {
+  const z = localStorage.getItem("przyrzad_" + el.id);
+  if (z !== null) el.value = z;
+  el.addEventListener("change", () => localStorage.setItem("przyrzad_" + el.id, el.value));
+});
+
+// ---------- PE: 8 punktów ----------
+for (let i = 0; i < 8; i++) {
+  $("pePola").insertAdjacentHTML(
+    "beforeend",
+    `<label class="pole"><span class="opis">Punkt ${i + 1} [Ω]</span><input type="text" id="pe_${i}" class="liczba" inputmode="decimal"></label>`
+  );
+}
+
+// ---------- METODA UZIEMIENIA ----------
+let metoda = localStorage.getItem("metoda_uziemienia") || "61";
+function ustawMetode(m) {
+  metoda = m;
+  localStorage.setItem("metoda_uziemienia", m);
+  $("metoda61").setAttribute("aria-pressed", m === "61");
+  $("metoda62").setAttribute("aria-pressed", m === "62");
+  $("blok61").classList.toggle("ukryte", m !== "61");
+  $("blok62").classList.toggle("ukryte", m !== "62");
+  odswiez();
+}
+$("metoda61").onclick = () => ustawMetode("61");
+$("metoda62").onclick = () => ustawMetode("62");
+
+// ---------- OBLICZENIA I OCENY ----------
+const KP = [[1.1, 1.2, 1.3], [1.2, 1.6, 2.0], [1.4, 2.2, 3.0]]; // tabela 9
+const K_CHAR = { B: 5, C: 10, D: 20 };
+
+function wymogiRCD(typ, idn) {
+  // tabela 11: maksymalne czasy wyłączania [ms] dla 1× i 5× IΔn
+  if (typ === "A") return idn > 0.01 ? { t1: 420, t5: 56 } : { t1: 600, t5: 80 };
+  return { t1: 300, t5: 40 };
+}
+
+// Każda ocena: { ok: true | false | null (brak danych), msg, pola: {id: true|false} }
+function ocenNapiecie() {
+  const u = toN($("napiecie").value);
+  if (u === null) return { ok: null, msg: "Wymagane: 207 V < Uo < 253 V (pkt 7.1).", pola: {} };
+  if (isNaN(u)) return { ok: false, msg: "Napięcie nie jest liczbą.", pola: { napiecie: false } };
+  const ok = u > 207 && u < 253;
+  return {
+    ok,
+    msg: ok ? `Uo = ${fmt(u, 1)} V – w zakresie 207–253 V.` : `Uo = ${fmt(u, 1)} V – poza zakresem 207–253 V (pkt 7.1). Sprawdź zasilanie przed dalszymi pomiarami.`,
+    pola: { napiecie: ok },
+  };
+}
+
+function ocenIzolacje() {
+  const req = toN($("rodzajKabla").value);
+  const nazwy = ["L-N", "L-PE", "N-PE"];
+  const pola = {}, bledy = [];
+  let brak = false;
+  [1, 2, 3].forEach((n, i) => {
+    const v = toN($("iz" + n).value);
+    if (v === null) { brak = true; return; }
+    const ok = !isNaN(v) && v >= req;
+    pola["iz" + n] = ok;
+    if (!ok) bledy.push(isNaN(v) ? `${nazwy[i]}: to nie liczba` : `${nazwy[i]} = ${fmt(v)} MΩ < ${fmt(req, 1)} MΩ`);
+  });
+  if (bledy.length) return { ok: false, msg: bledy.join("; ") + " – izolacja za niska (pkt 7.2). Znajdź uszkodzenie przewodu.", pola };
+  if (brak) return { ok: null, msg: `Wymagane ≥ ${fmt(req, 1)} MΩ dla każdej pary. Pomiar z widoczną przerwą w obwodzie przyłącza.`, pola };
+  return { ok: true, msg: `Wszystkie pary ≥ ${fmt(req, 1)} MΩ.`, pola };
+}
+
+function ocenPE() {
+  const pola = {}, bledy = [];
+  let brak = false;
+  for (let i = 0; i < 8; i++) {
+    const v = toN($("pe_" + i).value);
+    if (v === null) { brak = true; continue; }
+    const ok = !isNaN(v) && v <= 0.2;
+    pola["pe_" + i] = ok;
+    if (!ok) bledy.push(`pkt ${i + 1}: ${isNaN(v) ? "nie liczba" : fmt(v) + " Ω"}`);
+  }
+  if (bledy.length) return { ok: false, msg: `Powyżej 0,20 Ω – ${bledy.join(", ")}. Sprawdź połączenie wyrównawcze w tych punktach (pkt 7.4).`, pola };
+  if (brak) return { ok: null, msg: "Wymagane ≤ 0,20 Ω w każdym punkcie. Od uchwytu kabla do skrajnych drzwi lewych, osłony 230 V i skrajnych drzwi prawych.", pola };
+  return { ok: true, msg: "Wszystkie punkty ≤ 0,20 Ω.", pola };
+}
+
+function ocenUziemienie() {
+  if (metoda === "61") {
+    const kp = KP[+$("u_rodzaj").value][+$("u_grunt").value];
+    $("u_kp").value = fmt(kp, 1);
+    const u = ["u1", "u2", "u3"].map((id) => toN($(id).value));
+    const dop = toN($("u_dop").value) || 10;
+    if (u.some((x) => x === null)) {
+      $("u_rx").value = ""; $("u_r").value = "";
+      return { ok: null, msg: `Wpisz 3 pomiary. Wymagane R = Rx · kp ≤ ${fmt(dop, 0)} Ω.`, pola: {} };
+    }
+    if (u.some(isNaN)) return { ok: false, msg: "Któryś pomiar nie jest liczbą.", pola: { u1: !isNaN(u[0]), u2: !isNaN(u[1]), u3: !isNaN(u[2]) } };
+    const rx = (u[0] + u[1] + u[2]) / 3, r = rx * kp;
+    $("u_rx").value = fmt(rx); $("u_r").value = fmt(r);
+    const rozrzut = (Math.max(...u) - Math.min(...u)) / rx;
+    if (r > dop) return { ok: false, msg: `R = ${fmt(rx)} × ${fmt(kp, 1)} = ${fmt(r)} Ω > ${fmt(dop, 0)} Ω. Wymagany uziom szpilkowy typu A, min. 3 m, ocynk lub miedziowany (rozdz. 4.7). Gdy nie wystarczy – uziom liniowy, szpile co min. 4 m.`, pola: { u1: false, u2: false, u3: false } };
+    if (rozrzut > 0.1) return { ok: false, msg: `Pomiary różnią się o ${Math.round(rozrzut * 100)}% – sondy prawdopodobnie za blisko uziomu lub nie w linii. Przestaw T1/T2 i powtórz (pkt 7.3.1).`, pola: { u1: false, u2: false, u3: false } };
+    return { ok: true, msg: `R = ${fmt(rx)} × ${fmt(kp, 1)} = ${fmt(r)} Ω ≤ ${fmt(dop, 0)} Ω.`, pola: { u1: true, u2: true, u3: true } };
+  }
+  const rx = toN($("zp_rx").value), kp = toN($("zp_kp").value) || 1, dop = toN($("zp_dop").value) || 10;
+  if (rx === null) { $("zp_r").value = ""; return { ok: null, msg: `Wpisz zmierzoną Z L-PE. Wymagane R ≤ ${fmt(dop, 0)} Ω; powyżej – wykonaj lokalny uziom (rozdz. 4.7).`, pola: {} }; }
+  if (isNaN(rx)) return { ok: false, msg: "Wartość nie jest liczbą.", pola: { zp_rx: false } };
+  const r = rx * kp;
+  $("zp_r").value = fmt(r);
+  if (r > dop) return { ok: false, msg: `R = ${fmt(r)} Ω > ${fmt(dop, 0)} Ω – wymagany lokalny uziom szpilkowy typu A (rozdz. 4.7); potem pomiar metodą 3-punktową.`, pola: { zp_rx: false } };
+  return { ok: true, msg: `R = ${fmt(r)} Ω ≤ ${fmt(dop, 0)} Ω.`, pola: { zp_rx: true } };
+}
+
+function ocenJedenRCD(g) {
+  const typ = $(g === "m" ? "typ_din_p" : "typ_din_prz").value;
+  const idn = toN($(g === "m" ? "din_p" : "din_prz").value) || 0.03;
+  const w = wymogiRCD(typ, idn);
+  const t5 = toN($(`rcd_${g}_tx5`).value), t1 = toN($(`rcd_${g}_tx1`).value), i = toN($(`rcd_${g}_i`).value);
+  const pola = {}, bledy = [];
+  const gdzie = g === "m" ? "w maszynie" : "w przyłączu";
+  const lo = idn * 1000 * 0.5, hi = idn * 1000;
+  if (t5 !== null) { pola[`rcd_${g}_tx5`] = !isNaN(t5) && t5 <= w.t5; if (!pola[`rcd_${g}_tx5`]) bledy.push(`tΔ(5×) = ${t5} ms > ${w.t5} ms`); }
+  if (t1 !== null) { pola[`rcd_${g}_tx1`] = !isNaN(t1) && t1 <= w.t1; if (!pola[`rcd_${g}_tx1`]) bledy.push(`tΔ(1×) = ${t1} ms > ${w.t1} ms`); }
+  if (i !== null) { pola[`rcd_${g}_i`] = !isNaN(i) && i >= lo && i <= hi; if (!pola[`rcd_${g}_i`]) bledy.push(`IΔ = ${fmt(i, 1)} mA poza ${fmt(lo, 0)}–${fmt(hi, 0)} mA`); }
+  const brak = t5 === null || t1 === null || i === null;
+  const pradOk = i === null ? null : pola[`rcd_${g}_i`];
+  if (bledy.length) return { ok: false, pradOk, msg: `RCD ${gdzie}: ${bledy.join("; ")} – wymień RCD na nowy i powtórz pomiary (pkt 7.5).`, pola };
+  if (brak) return { ok: null, pradOk, msg: "", pola };
+  return { ok: true, pradOk, msg: `RCD ${gdzie}: OK.`, pola };
+}
+function ocenRCD() {
+  const m = ocenJedenRCD("m"), p = ocenJedenRCD("p");
+  const wm = wymogiRCD($("typ_din_p").value, toN($("din_p").value) || 0.03);
+  $("rcdWymogi").textContent = `Wymagane (typ ${$("typ_din_p").value}): tΔ przy 1×IΔn ≤ ${wm.t1} ms, przy 5×IΔn ≤ ${wm.t5} ms; prąd zadziałania 50–100% IΔn. Najpierw oględziny i przycisk „Test”.`;
+  const ok = m.ok === false || p.ok === false ? false : m.ok === true && p.ok === true ? true : null;
+  const msg = [m.msg, p.msg].filter(Boolean).join(" ") || "Wpisz czasy i prąd zadziałania obu wyłączników.";
+  return { ok, msg, pola: { ...m.pola, ...p.pola }, m, p };
+}
+
+function ocenZs() {
+  const u0 = toN($("napiecie").value) || 230;
+  const pola = {}, bledy = [];
+  let brak = false;
+  [["1", "in_p", "typ_in_p", "paczkomatu"], ["2", "in_prz", "typ_in_prz", "przyłącza"]].forEach(([n, inId, chId, nazwa]) => {
+    const In = toN($(inId).value) || 0, k = K_CHAR[$(chId).value] || 5, ia = In * k;
+    $("p9_in_" + n).value = In ? fmt(In, 0) : "";
+    $("p9_k_" + n).value = k;
+    $("p9_ia_" + n).value = ia ? fmt(ia, 0) : "";
+    const zd = ia ? u0 / ia : null;
+    $("p9_zsd_" + n).value = zd ? fmt(zd) : "";
+    const z = toN($("p9_zsm_" + n).value);
+    if (z === null) { brak = true; return; }
+    pola["p9_zsm_" + n] = !isNaN(z) && zd !== null && z <= zd;
+    if (!pola["p9_zsm_" + n]) bledy.push(`Zs ${nazwa} = ${isNaN(z) ? "?" : fmt(z)} Ω > ${zd ? fmt(zd) : "?"} Ω`);
+  });
+  if (bledy.length) return { ok: false, msg: `${bledy.join("; ")} – ochrona przez samoczynne wyłączenie nieskuteczna (pkt 7.6).`, pola };
+  if (brak) return { ok: null, msg: "Wpisz zmierzone Zs dla obu zabezpieczeń.", pola };
+  return { ok: true, msg: "Zs ≤ Zs dopuszczalnej dla obu zabezpieczeń.", pola };
+}
+
+function ocenSwiadectwo() {
+  const el = $("podpSwiadectwo");
+  const m = $("swiadectwo").value.match(/(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})/);
+  const d = dataPomiaru();
+  if (!m || !d) { el.textContent = "Wpisz datę ważności, np. „289834/25 do dnia 29.09.2027”."; el.className = "podp"; return; }
+  const waznosc = new Date(+m[3], +m[2] - 1, +m[1]);
+  if (waznosc < d) { el.textContent = `Świadectwo wygasło ${m[1]}.${m[2]}.${m[3]} – przed datą pomiaru. Pomiar przyrządem bez ważnego wzorcowania jest niedopuszczalny.`; el.className = "podp zle"; }
+  else { el.textContent = `Świadectwo ważne do ${m[1]}.${m[2]}.${m[3]}.`; el.className = "podp ok"; }
+}
+
+let ostatnieOceny = {};
+function pokaz(klucz, w) {
+  const stan = $("stan_" + klucz), wynik = $("wynik_" + klucz);
+  stan.className = "stan " + (w.ok === true ? "ok" : w.ok === false ? "zle" : "brak");
+  stan.textContent = w.ok === true ? "Spełnia" : w.ok === false ? "Nie spełnia" : "—";
+  if (wynik) { wynik.className = "wynik " + (w.ok === true ? "ok" : w.ok === false ? "zle" : ""); wynik.textContent = w.msg; }
+}
+function odswiez() {
+  document.querySelectorAll("input.zle, input.ok").forEach((el) => el.classList.remove("zle", "ok"));
+  const oceny = {
+    napiecie: ocenNapiecie(), izolacja: ocenIzolacje(), pe: ocenPE(),
+    uziemienie: ocenUziemienie(), rcd: ocenRCD(), zs: ocenZs(),
+  };
+  for (const [k, w] of Object.entries(oceny)) {
+    pokaz(k, w);
+    for (const [id, ok] of Object.entries(w.pola)) $(id)?.classList.add(ok ? "ok" : "zle");
+  }
+  ocenSwiadectwo();
+  ostatnieOceny = oceny;
+  const zle = Object.values(oceny).filter((w) => w.ok === false).length;
+  const brak = Object.values(oceny).filter((w) => w.ok === null).length;
+  const p = $("podsum");
+  if (zle) { p.className = "podsum zle"; p.textContent = `${zle} ${zle === 1 ? "sekcja nie spełnia" : "sekcje nie spełniają"} wymagań`; }
+  else if (brak) { p.className = "podsum"; p.textContent = `Do uzupełnienia: ${brak} ${brak === 1 ? "sekcja" : brak < 5 ? "sekcje" : "sekcji"}`; }
+  else { p.className = "podsum ok"; p.textContent = "Wszystkie pomiary spełniają wymagania"; }
+  potwierdzBraki = false;
+}
+document.addEventListener("input", odswiez);
+document.addEventListener("change", odswiez);
+
+// ---------- EXCEL: LISTA MONTAŻY ----------
+let lokalizacje = JSON.parse(localStorage.getItem("lokalizacje_montazy") || "[]");
+const naglowek = (row, nazwy) => row.findIndex((h) => nazwy.some((n) => String(h || "").trim().toLowerCase() === n));
+
+$("plikXlsx").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const wb = XLSX.read(await f.arrayBuffer(), { cellDates: true });
+    let wynik = null;
+    for (const nazwa of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[nazwa], { header: 1, raw: true });
+      if (!rows.length) continue;
+      const h = rows[0];
+      const c = {
+        kod: naglowek(h, ["kod węzła", "kod wezla"]),
+        miasto: naglowek(h, ["miejscowość", "miejscowosc"]),
+        ulica: naglowek(h, ["ulica i nr", "ulica"]),
+        pocztowy: naglowek(h, ["kod pocztowy"]),
+        data: naglowek(h, ["data montażu", "data montazu"]),
+        typ: naglowek(h, ["typ lokalizacji"]),
+      };
+      if (c.kod < 0 || c.miasto < 0) continue;
+      // zapisujemy tylko dane lokalizacji – bez telefonów, kwot i faktur
+      wynik = rows.slice(1).map((r) => ({
+        kod: String(r[c.kod] ?? "").trim(),
+        miasto: String(r[c.miasto] ?? "").trim(),
+        ulica: c.ulica >= 0 ? String(r[c.ulica] ?? "").trim() : "",
+        pocztowy: c.pocztowy >= 0 ? String(r[c.pocztowy] ?? "").trim() : "",
+        data: c.data >= 0 && r[c.data] instanceof Date ? r[c.data].toISOString().slice(0, 10) : "",
+        typ: c.typ >= 0 ? String(r[c.typ] ?? "").trim() : "",
+      })).filter((l) => l.kod && (l.miasto || l.ulica));
+      break;
+    }
+    if (!wynik) { komunikat("Nie znalazłem arkusza z kolumnami „Kod węzła” i „Miejscowość”."); return; }
+    lokalizacje = wynik;
+    localStorage.setItem("lokalizacje_montazy", JSON.stringify(lokalizacje));
+    komunikat(`Wczytano ${lokalizacje.length} lokalizacji.`);
+    pokazListe();
+  } catch (err) {
+    komunikat("Nie udało się odczytać pliku: " + err.message, 6000);
+  } finally {
+    e.target.value = "";
+  }
+});
+
+function pokazListe() {
+  const ma = lokalizacje.length > 0;
+  $("szukajLok").classList.toggle("ukryte", !ma);
+  $("listaLok").classList.toggle("ukryte", !ma);
+  $("lokInfo").textContent = ma
+    ? `${lokalizacje.length} lokalizacji z pliku montaży. Wybierz paczkomat – kod, adres i data wpiszą się same. Po zmianie Excela wczytaj go ponownie.`
+    : "Wczytaj plik montaze.xlsx. Lista zostaje zapisana tylko w tej przeglądarce.";
+  const q = $("szukajLok").value.trim().toLowerCase();
+  const pasujace = lokalizacje.filter((l) => !q || `${l.kod} ${l.miasto} ${l.ulica} ${l.typ}`.toLowerCase().includes(q));
+  $("listaLok").innerHTML = "";
+  pasujace.forEach((l) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.innerHTML = `<span><b></b> · <span class="m"></span></span><small></small>`;
+    b.querySelector("b").textContent = l.kod;
+    b.querySelector(".m").textContent = [l.miasto, l.ulica].filter(Boolean).join(", ");
+    b.querySelector("small").textContent = l.data ? l.data.split("-").reverse().join(".") : "";
+    b.onclick = () => wybierzLokalizacje(l);
+    $("listaLok").appendChild(b);
+  });
+  if (ma && !pasujace.length) $("listaLok").innerHTML = `<p class="info" style="padding:10px;margin:0">Brak wyników.</p>`;
+}
+$("szukajLok").addEventListener("input", pokazListe);
+
+function formatujKod(kod) {
+  const m = kod.toUpperCase().replace(/\s/g, "").match(/^([A-Z]+)(\d+)([A-Z]*)$/);
+  return m ? [m[1], m[2], m[3]].filter(Boolean).join(" ") : kod.toUpperCase();
+}
+function wybierzLokalizacje(l) {
+  wybraneMiasto = { miasto: l.miasto, pocztowy: l.pocztowy };
+  $("nr_protokolu").value = formatujKod(l.kod);
+  $("adres").value = [l.pocztowy, l.miasto.toUpperCase(), l.ulica].filter(Boolean).join(" ");
+  if (l.data) {
+    const [r, m, d] = l.data.split("-");
+    $("data_dd").value = d; $("data_mm").value = m; $("data_rr").value = r;
+  }
+  pobierzPogode(false);
+  komunikat(`Wybrano ${l.kod} – ${l.miasto} ${l.ulica}. Sprawdź datę pomiaru.`);
+  odswiez();
+  document.getElementById("nr_seryjny").focus();
+}
+
+// ---------- POGODA Z ARCHIWUM (Open-Meteo) ----------
+// Prawdziwe zarejestrowane dane dla miasta, dnia i godziny pomiaru – nic nie jest losowane.
+let wybraneMiasto = null, zPogody = false, pogodaTimer = null;
+function miastoZAdresu() {
+  const a = $("adres").value.trim();
+  if (wybraneMiasto && a.toUpperCase().includes(wybraneMiasto.miasto.toUpperCase())) return wybraneMiasto;
+  const m = a.match(/(\d{2}-\d{3})\s+(.+)/);
+  if (!m) return null;
+  // miasto pisane wielkimi literami (format z listy montaży), inaczej pierwsze słowo
+  const duze = m[2].match(/^([A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ\-]+(?:\s+[A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ\-]+)*)(?=\s|$)/);
+  return { miasto: duze ? duze[1] : m[2].split(/\s+/)[0], pocztowy: m[1] };
+}
+async function pobierzPogode(wymus) {
+  const podp = $("podpPogoda");
+  if (!wymus && ((!pusty("temp") || !pusty("wilg")) && !zPogody)) return;
+  const d = dataPomiaru(), g = $("godzina").value, lok = miastoZAdresu();
+  if (!d || !g || !lok) { if (wymus) { podp.className = "podp zle"; podp.textContent = "Potrzebne: adres z kodem pocztowym i miastem, data i godzina pomiaru."; } return; }
+  const teraz = new Date();
+  if (d > teraz) { podp.className = "podp zle"; podp.textContent = "Data pomiaru jest w przyszłości – brak danych pogodowych."; return; }
+  try {
+    podp.className = "podp"; podp.textContent = `Szukam pogody dla: ${lok.miasto}…`;
+    const geo = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(lok.miasto)}&count=10&language=pl&countryCode=PL`)).json();
+    const wyniki = geo.results || [];
+    if (!wyniki.length) throw new Error(`nie znaleziono miejscowości „${lok.miasto}”`);
+    const pref = lok.pocztowy ? lok.pocztowy.slice(0, 2) : "";
+    const miejsce = wyniki.find((w) => (w.postcodes || []).some((p) => p.startsWith(pref))) || wyniki[0];
+    const dzien = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const godz = g.slice(0, 2);
+    const stare = (teraz - d) / 864e5 > 5;
+    const baza = stare ? "https://archive-api.open-meteo.com/v1/archive" : "https://api.open-meteo.com/v1/forecast";
+    const r = await (await fetch(`${baza}?latitude=${miejsce.latitude}&longitude=${miejsce.longitude}&hourly=temperature_2m,relative_humidity_2m&start_date=${dzien}&end_date=${dzien}&timezone=Europe%2FWarsaw`)).json();
+    const i = (r.hourly?.time || []).indexOf(`${dzien}T${godz}:00`);
+    const t = r.hourly?.temperature_2m?.[i], h = r.hourly?.relative_humidity_2m?.[i];
+    if (i < 0 || t == null || h == null) throw new Error("brak danych dla tej godziny (archiwum ma kilka dni opóźnienia)");
+    $("temp").value = fmt(t, 1);
+    $("wilg").value = String(Math.round(h));
+    zPogody = true;
+    podp.className = "podp ok";
+    podp.textContent = `Z archiwum pogody Open-Meteo: ${miejsce.name}${miejsce.admin1 ? " (" + miejsce.admin1 + ")" : ""}, ${d.toLocaleDateString("pl-PL")} godz. ${godz}:00 – ${fmt(t, 1)} °C, ${Math.round(h)}%. Możesz poprawić ręcznie.`;
+    odswiez();
+  } catch (err) {
+    podp.className = "podp zle";
+    podp.textContent = "Nie udało się pobrać pogody: " + err.message + ". Wpisz ręcznie.";
+  }
+}
+$("btnPogoda").onclick = () => pobierzPogode(true);
+["temp", "wilg"].forEach((id) => $(id).addEventListener("input", () => {
+  if (zPogody) { $("podpPogoda").className = "podp"; $("podpPogoda").textContent = "Wartości wpisane ręcznie – nie zostaną nadpisane. Przycisk powyżej pobierze je ponownie z archiwum."; }
+  zPogody = false;
+}));
+["data_dd", "data_mm", "data_rr", "adres", "godzina"].forEach((id) =>
+  $(id).addEventListener("change", () => { clearTimeout(pogodaTimer); pogodaTimer = setTimeout(() => pobierzPogode(false), 600); }));
+
+// ---------- OCR TABLICZKI ----------
+$("plikTabliczka").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  if (!window.Tesseract) { komunikat("Moduł OCR jeszcze się ładuje – spróbuj za chwilę."); return; }
+  komunikat("Odczytuję tabliczkę…", 15000);
+  try {
+    const w = await Tesseract.createWorker("pol+eng");
+    const { data } = await w.recognize(f);
+    await w.terminate();
+    const sn = data.text.match(/([0-9]{2}\/[A-Z0-9]{8,})/i) || data.text.match(/(?:S\/N|SN)[:\s]*([0-9A-Z\/]+)/i);
+    const typ = data.text.match(/(QR\s*NFM[^\n\r]+)/i) || data.text.match(/(?:TYPE|TYP)[:\s]*([^\n\r]+)/i);
+    if (sn) $("nr_seryjny").value = sn[1].trim();
+    if (typ) $("typ_maszyny").value = typ[1].trim();
+    komunikat(sn || typ ? "Odczytano – sprawdź nr seryjny i typ." : "Nie udało się odczytać – wpisz ręcznie.");
+  } catch (err) {
+    komunikat("Błąd OCR: " + err.message);
+  }
+});
+
+// ---------- DYKTOWANIE DO AKTYWNEGO POLA ----------
+let ostatniePole = null, rozpoznawanie = null, slucha = false;
+document.addEventListener("focusin", (e) => { if (e.target.matches("input[type=text]") && !e.target.readOnly) ostatniePole = e.target; });
+$("btnDyktuj").onclick = () => {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) { komunikat("Ta przeglądarka nie obsługuje dyktowania (użyj Chrome)."); return; }
+  if (slucha) { rozpoznawanie.stop(); return; }
+  if (!ostatniePole) { komunikat("Najpierw kliknij pole, do którego chcesz dyktować."); return; }
+  rozpoznawanie = new Speech();
+  rozpoznawanie.lang = "pl-PL";
+  rozpoznawanie.onresult = (ev) => {
+    const t = ev.results[0][0].transcript;
+    const liczba = t.replace(/przecinek/gi, ",").replace(/\s+,\s+/g, ",").match(/\d+(?:[.,]\d+)?/);
+    if (ostatniePole.classList.contains("liczba") && liczba) ostatniePole.value = liczba[0].replace(".", ",");
+    else if (!ostatniePole.classList.contains("liczba")) ostatniePole.value = t;
+    else { komunikat(`Nie rozpoznałem liczby w „${t}”.`); return; }
+    komunikat(`Wpisano: ${ostatniePole.value}`);
+    odswiez();
+  };
+  rozpoznawanie.onend = () => { slucha = false; $("btnDyktuj").textContent = "🎙 Dyktuj do pola"; };
+  rozpoznawanie.start();
+  slucha = true;
+  $("btnDyktuj").textContent = "⏹ Słucham…";
+};
+
+// ---------- PDF ----------
+// Współrzędne pól w szablonie (punkty PDF, y liczone od góry strony)
+const POLA = {
+  nr_protokolu: [1, 205, 78, 13], podwykonawca: [1, 330, 78, 11], rok: [1, 441, 75, 11],
+  nr_seryjny: [1, 93, 127, 13], typ_maszyny: [1, 286, 313, 11], adres: [1, 303, 337, 10.5],
+  data_dd: [1, 302, 359, 11], data_mm: [1, 348, 361, 11], data_rr: [1, 402, 361, 11],
+  m_nazwa: [1, 101, 429, 11], m_typ: [1, 234, 430, 11], m_nr: [1, 346, 427, 11], m_zast: [1, 455, 430, 11], swiadectwo: [1, 137, 500, 10.5],
+  in_p: [1, 315, 610, 11], typ_in_p: [1, 371, 607, 11], din_p: [1, 311, 638, 11], typ_din_p: [1, 372, 639, 11],
+  in_prz: [1, 307, 687, 11], typ_in_prz: [1, 365, 688, 11], din_prz: [1, 304, 720, 11], typ_din_prz: [1, 367, 720, 11],
+  napiecie: [2, 158, 100, 11.5], czest: [2, 171, 127, 11.5],
+  iz1: [2, 222, 287, 11], iz_req1: [2, 333, 286, 11], iz2: [2, 222, 304, 11], iz_req2: [2, 333, 302, 11], iz3: [2, 220, 320, 11], iz_req3: [2, 330, 318, 11],
+  temp: [2, 220, 345, 11], wilg: [2, 211, 370, 11], prob: [2, 209, 396, 11],
+  pe_0: [2, 405, 505, 11], pe_1: [2, 406, 534, 11], pe_2: [2, 406, 555, 11], pe_3: [2, 402, 572, 11],
+  pe_4: [2, 402, 590, 11], pe_5: [2, 406, 608, 11], pe_6: [2, 405, 625, 11], pe_7: [2, 404, 641, 11],
+  u1: [3, 111, 197, 11], u2: [3, 112, 216, 11], u3: [3, 114, 232, 11], u_rx: [3, 185, 215, 11], u_kp: [3, 263, 214, 11], u_r: [3, 331, 217, 11], u_dop: [3, 411, 217, 11],
+  zp_rx: [3, 130, 362, 11], zp_kp: [3, 213, 362, 11], zp_r: [3, 300, 362, 11], zp_dop: [3, 410, 362, 11],
+  rcd_m_tx5: [3, 384, 660, 11], rcd_m_tx1: [3, 385, 679, 11], rcd_m_i: [3, 274, 693, 11], rcd_m_ub: [3, 270, 709, 11],
+  rcd_p_tx5: [4, 381, 197, 11], rcd_p_tx1: [4, 383, 216, 11], rcd_p_i: [4, 276, 232, 11], rcd_p_ub: [4, 266, 248, 11],
+  p9_in_1: [4, 145, 480, 11], p9_k_1: [4, 195, 480, 11], p9_ia_1: [4, 260, 480, 11], p9_zsm_1: [4, 367, 476, 11], p9_zsd_1: [4, 420, 480, 11],
+  p9_in_2: [4, 145, 520, 11], p9_k_2: [4, 195, 520, 11], p9_ia_2: [4, 260, 520, 11], p9_zsm_2: [4, 365, 522, 11], p9_zsd_2: [4, 420, 520, 11],
+};
+// Skreślenia [strona, x, y, szerokość]. „ok” – gdy spełnia (skreśla odpowiedź negatywną), „zle” – gdy nie spełnia.
+const S = (p, x, y, w) => ({ p, x, y, w });
+const SKRESLENIA = {
+  staly: [S(1, 149, 108, 85), S(1, 337, 294, 137), S(5, 0, 0, 0)].filter((s) => s.w),
+  selektywnosc: { tak: S(1, 248, 759.5, 18), nie: S(1, 222, 759.5, 18) },
+  napiecie: { ok: S(2, 301, 164.5, 18), zle: S(2, 281, 164.5, 17) },
+  iz: [1, 2, 3].map((n, i) => ({ id: "iz" + n, ok: S(2, 479, [288.5, 302.5, 320.5][i], 48), zle: S(2, 418, [288.5, 302.5, 320.5][i], 43) })),
+  pe: [501.5, 530.5, 556.5, 573.5, 590.5, 607.5, 624.5, 641.5].map((y, i) => ({ id: "pe_" + i, ok: S(2, 493, y, 19), zle: S(2, 465, y, 17) })),
+  ogledziny: [S(2, 456, 671.5, 58), S(2, 308, 685.5, 69)],
+  u61: { ok: S(3, 497, 208.5, 19), zle: S(3, 470, 208.5, 17), naglowekInnej: S(3, 99, 277.5, 209) },
+  u62: { ok: S(3, 497, 364.5, 23), zle: S(3, 470, 364.5, 20), naglowekInnej: S(3, 99, 110.5, 378) },
+  polaczenie: { ok: S(3, 362, 515, 16), zle: S(3, 336, 515, 19) },
+  rcd: {
+    m: { ogl: [S(3, 456, 592.5, 56), S(3, 464, 612.5, 52), S(3, 496, 632.5, 20)], prad: { ok: S(3, 145, 747.5, 19), zle: S(3, 118, 747.5, 17) },
+         ok: [S(3, 185, 762.5, 41), S(3, 314, 762.5, 48)], zle: [S(3, 155, 762.5, 18), S(3, 278, 762.5, 24)] },
+    p: { ogl: [S(4, 456, 128.5, 56), S(4, 464, 149.5, 52), S(4, 496, 169.5, 20)], prad: { ok: S(4, 145, 284.5, 19), zle: S(4, 118, 284.5, 17) },
+         ok: [S(4, 185, 298.5, 41), S(4, 314, 298.5, 48)], zle: [S(4, 155, 298.5, 18), S(4, 278, 298.5, 24)] },
+  },
+  zs: [{ id: "p9_zsm_1", ok: S(4, 514, 472.5, 19), zle: S(4, 487, 472.5, 17) }, { id: "p9_zsm_2", ok: S(4, 513, 518.5, 19), zle: S(4, 487, 518.5, 17) }],
+};
+
+let potwierdzBraki = false;
+function brakujace() {
+  const wymagane = ["nr_protokolu", "adres", "nr_seryjny", "typ_maszyny", "m_nr", "swiadectwo", "napiecie", "temp", "wilg", "iz1", "iz2", "iz3",
+    ...Array.from({ length: 8 }, (_, i) => "pe_" + i),
+    ...(metoda === "61" ? ["u1", "u2", "u3"] : ["zp_rx"]),
+    "rcd_m_tx5", "rcd_m_tx1", "rcd_m_i", "rcd_p_tx5", "rcd_p_tx1", "rcd_p_i", "p9_zsm_1", "p9_zsm_2"];
+  return wymagane.filter(pusty);
+}
+
+$("btnPdf").onclick = async () => {
+  odswiez();
+  const braki = brakujace();
+  if (braki.length && !potwierdzBraki) {
+    potwierdzBraki = true;
+    const nazwy = braki.map((id) => document.querySelector(`label:has(#${id}) .opis`)?.textContent || id);
+    komunikat(`Puste pola (${braki.length}): ${nazwy.slice(0, 6).join(", ")}${braki.length > 6 ? "…" : ""}. Kliknij „Pobierz PDF” jeszcze raz, aby pobrać mimo to – puste zostaną do wpisania ręcznie.`, 8000);
+    $(braki[0]).focus();
+    return;
+  }
+  const btn = $("btnPdf");
+  btn.disabled = true; btn.textContent = "⏳ Generuję…";
+  try {
+    const [szablon, czcionka] = await Promise.all([
+      fetch("szablon.pdf").then((r) => { if (!r.ok) throw new Error("brak szablon.pdf"); return r.arrayBuffer(); }),
+      fetch("Lato-Regular.ttf").then((r) => { if (!r.ok) throw new Error("brak czcionki"); return r.arrayBuffer(); }),
+    ]);
+    const pdf = await PDFLib.PDFDocument.load(szablon);
+    pdf.registerFontkit(fontkit);
+    const font = await pdf.embedFont(czcionka, { subset: true });
+    const strony = pdf.getPages();
+    const tusz = PDFLib.rgb(0.05, 0.1, 0.3);
+    const pisz = (p, x, y, size, txt) => {
+      const s = strony[p - 1];
+      s.drawText(String(txt), { x, y: s.getSize().height - y - size * 0.25, size, font, color: tusz });
+    };
+    const skresl = (s) => {
+      if (!s || !s.w) return;
+      const st = strony[s.p - 1], h = st.getSize().height;
+      st.drawLine({ start: { x: s.x, y: h - s.y }, end: { x: s.x + s.w, y: h - s.y }, thickness: 1.3, color: tusz });
+    };
+    const wybierz = (para, ok) => { if (ok === true) skresl(para.ok); else if (ok === false) skresl(para.zle); };
+
+    const wartosci = {};
+    for (const id of Object.keys(POLA)) wartosci[id] = $(id) ? $(id).value.trim() : "";
+    const req = $("rodzajKabla").value;
+    wartosci.iz_req1 = wartosci.iz_req2 = wartosci.iz_req3 = req;
+    wartosci.rok = wartosci.data_rr ? `${wartosci.data_rr} r.` : "";
+    const pomin = metoda === "61" ? ["zp_rx", "zp_kp", "zp_r", "zp_dop"] : ["u1", "u2", "u3", "u_rx", "u_kp", "u_r", "u_dop"];
+    for (const [id, [p, x, y, size]] of Object.entries(POLA)) {
+      if (pomin.includes(id) || !wartosci[id]) continue;
+      pisz(p, x, y, size, wartosci[id]);
+    }
+
+    const o = ostatnieOceny;
+    SKRESLENIA.staly.forEach(skresl);
+    skresl($("selektywnosc").checked ? SKRESLENIA.selektywnosc.tak : SKRESLENIA.selektywnosc.nie);
+    wybierz(SKRESLENIA.napiecie, o.napiecie.ok);
+    SKRESLENIA.iz.forEach((s) => wybierz(s, o.izolacja.pola[s.id]));
+    SKRESLENIA.pe.forEach((s) => wybierz(s, o.pe.pola[s.id]));
+    if ($("ogledziny").checked) SKRESLENIA.ogledziny.forEach(skresl);
+    const u = metoda === "61" ? SKRESLENIA.u61 : SKRESLENIA.u62;
+    wybierz(u, o.uziemienie.ok);
+    skresl(u.naglowekInnej);
+    wybierz(SKRESLENIA.polaczenie, o.uziemienie.ok);
+    for (const g of ["m", "p"]) {
+      const s = SKRESLENIA.rcd[g], w = o.rcd[g];
+      if ($(`rcd_${g}_ogl`).checked) s.ogl.forEach(skresl);
+      wybierz(s.prad, w.pradOk);
+      if (w.ok === true) s.ok.forEach(skresl);
+      else if (w.ok === false) s.zle.forEach(skresl);
+    }
+    SKRESLENIA.zs.forEach((s) => wybierz(s, o.zs.pola[s.id]));
+    pisz(5, 428, 96, 24, "N/D");
+    pisz(5, 419, 599, 24, "N/D");
+
+    const bajty = await pdf.save();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bajty], { type: "application/pdf" }));
+    a.download = `Protokol_${(wartosci.nr_protokolu || wartosci.nr_seryjny || "pomiary").replace(/[\/\\\s]+/g, "_")}.pdf`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    komunikat("PDF pobrany. Strona z podpisami zostaje do podpisania ręcznie.");
+  } catch (err) {
+    komunikat("Błąd PDF: " + err.message, 8000);
+    console.error(err);
+  } finally {
+    btn.disabled = false; btn.textContent = "📄 Pobierz PDF";
+    potwierdzBraki = false;
+  }
+};
+
+// ---------- START ----------
+ustawDzisiaj();
+if (!$("godzina").value) $("godzina").value = String(new Date().getHours()).padStart(2, "0") + ":00";
+pokazListe();
+ustawMetode(metoda);

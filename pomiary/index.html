@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Protokół pomiarów – paczkomaty NG Outdoor</title>
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+<style>
+  :root {
+    --tlo: #eef1f4; --karta: #fff; --tusz: #0f1720; --szary: #586271; --linia: #cdd3db;
+    --akcja: #0a58ca; --akcja-ciemna: #08479f;
+    --ok: #0e7a3b; --ok-tlo: #e8f5ec; --zle: #b3261e; --zle-tlo: #fdecea;
+    --promien: 10px;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--tlo); color: var(--tusz);
+    font: 16px/1.45 "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+    padding-bottom: 96px;
+  }
+  header.gora {
+    background: var(--karta); border-bottom: 1px solid var(--linia);
+    padding: 12px 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  }
+  header.gora h1 { font-size: 17px; margin: 0; font-weight: 700; }
+  header.gora p { margin: 0; font-size: 13px; color: var(--szary); }
+  main { max-width: 780px; margin: 0 auto; padding: 12px; display: grid; gap: 12px; }
+  section.karta { background: var(--karta); border: 1px solid var(--linia); border-radius: var(--promien); padding: 16px; }
+  section.karta > h2 { font-size: 16px; margin: 0 0 12px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  section.karta > h2 .nr { color: var(--szary); font-weight: 600; margin-right: 6px; }
+  .stan { font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 99px; white-space: nowrap; }
+  .stan.ok { background: var(--ok-tlo); color: var(--ok); }
+  .stan.zle { background: var(--zle-tlo); color: var(--zle); }
+  .stan.brak { background: var(--tlo); color: var(--szary); font-weight: 600; }
+  .siatka { display: grid; gap: 10px; grid-template-columns: repeat(var(--k, 2), minmax(0, 1fr)); }
+  .k1 { --k: 1; } .k3 { --k: 3; } .k4 { --k: 4; } .k5 { --k: 5; }
+  @media (max-width: 560px) { .k4, .k5 { --k: 2; } .k3.zostaw { --k: 3; } .k3:not(.zostaw) { --k: 2; } } @media (max-width: 560px) { .jeden-mob { --k: 1; } }
+  .cala { grid-column: 1 / -1; }
+  label.pole { display: block; font-size: 13px; color: var(--szary); font-weight: 600; }
+  label.pole > span.opis { display: block; margin-bottom: 4px; }
+  input[type=text], input[type=search], input[type=time], select {
+    width: 100%; min-height: 46px; padding: 8px 10px; font: inherit; font-size: 17px; color: var(--tusz);
+    background: #fff; border: 1.5px solid var(--linia); border-radius: 8px; font-variant-numeric: tabular-nums;
+  }
+  input.liczba { text-align: center; font-weight: 600; }
+  input:focus, select:focus { outline: 3px solid rgba(10, 88, 202, .28); border-color: var(--akcja); }
+  input[readonly] { background: var(--tlo); }
+  input.zle { border-color: var(--zle); background: var(--zle-tlo); }
+  input.ok { border-color: var(--ok); }
+  .podp { font-size: 13px; margin-top: 4px; color: var(--szary); font-weight: 500; }
+  .podp.zle { color: var(--zle); font-weight: 700; }
+  .podp.ok { color: var(--ok); }
+  .wynik { margin-top: 10px; padding: 10px 12px; border-radius: 8px; font-size: 14px; background: var(--tlo); color: var(--szary); }
+  .wynik.zle { background: var(--zle-tlo); color: var(--zle); font-weight: 700; }
+  .wynik.ok { background: var(--ok-tlo); color: var(--ok); font-weight: 600; }
+  button, .przycisk {
+    font: inherit; font-size: 15px; font-weight: 700; min-height: 44px; padding: 8px 14px; border-radius: 8px; cursor: pointer;
+    border: 1.5px solid var(--linia); background: #fff; color: var(--tusz); display: inline-flex; align-items: center; gap: 6px;
+  }
+  button.glowny { background: var(--akcja); border-color: var(--akcja); color: #fff; }
+  button.glowny:hover { background: var(--akcja-ciemna); }
+  button:disabled { opacity: .55; cursor: default; }
+  .przycisk input { display: none; }
+  .przelacznik { display: grid; grid-template-columns: 1fr 1fr; border: 1.5px solid var(--linia); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
+  .przelacznik button { border: 0; border-radius: 0; min-height: 52px; font-size: 14px; line-height: 1.25; justify-content: center; text-align: center; }
+  .przelacznik button[aria-pressed=true] { background: var(--tusz); color: #fff; }
+  .lista-lok { max-height: 260px; overflow: auto; border: 1.5px solid var(--linia); border-radius: 8px; margin-top: 8px; }
+  .lista-lok button { width: 100%; border: 0; border-bottom: 1px solid var(--linia); border-radius: 0; justify-content: space-between; font-weight: 500; text-align: left; }
+  .lista-lok button b { font-weight: 700; }
+  .lista-lok button small { color: var(--szary); white-space: nowrap; }
+  .lista-lok button:hover { background: var(--tlo); }
+  .info { font-size: 14px; color: var(--szary); margin: 0 0 10px; }
+  .wiersz { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .checkbox { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; padding: 8px 0; }
+  .checkbox input { width: 22px; height: 22px; margin-top: 1px; flex: none; }
+  fieldset { border: 1px solid var(--linia); border-radius: 8px; padding: 12px; margin: 0; }
+  fieldset legend { font-weight: 700; font-size: 14px; padding: 0 6px; }
+  .dol {
+    position: fixed; left: 0; right: 0; bottom: 0; background: var(--karta); border-top: 1px solid var(--linia);
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 12px; align-items: center; justify-content: space-between; z-index: 10;
+  }
+  .dol .podsum { font-size: 14px; font-weight: 600; }
+  .dol .podsum.zle { color: var(--zle); }
+  .dol .podsum.ok { color: var(--ok); }
+  #komunikat { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: var(--tusz); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; z-index: 20; max-width: 92vw; display: none; }
+  .ukryte { display: none !important; }
+  @media (prefers-reduced-motion: no-preference) { button { transition: background .15s; } }
+</style>
+</head>
+<body>
+<header class="gora">
+  <div>
+    <h1>Protokół pomiarów elektrycznych</h1>
+    <p>Paczkomaty seria 13 NG Outdoor · wymagania wg instrukcji A5</p>
+  </div>
+  <div class="wiersz">
+    <button type="button" id="btnDyktuj" title="Kliknij pole, potem dyktuj liczbę">🎙 Dyktuj do pola</button>
+  </div>
+</header>
+<div id="komunikat" role="status" aria-live="polite"></div>
+
+<main>
+  <!-- LOKALIZACJA Z EXCELA -->
+  <section class="karta" id="sekLok">
+    <h2><span>Lokalizacja z listy montaży</span></h2>
+    <p class="info" id="lokInfo">Wczytaj plik montaze.xlsx. Lista zostaje zapisana tylko w tej przeglądarce.</p>
+    <div class="wiersz">
+      <label class="przycisk">📂 Wczytaj montaże (.xlsx)<input type="file" id="plikXlsx" accept=".xlsx,.xls"></label>
+      <input type="search" id="szukajLok" placeholder="Szukaj: kod, miasto, ulica…" style="flex:1;min-width:200px" class="ukryte">
+    </div>
+    <div class="lista-lok ukryte" id="listaLok"></div>
+  </section>
+
+  <!-- 1. IDENTYFIKACJA -->
+  <section class="karta">
+    <h2><span><span class="nr">1</span>Identyfikacja paczkomatu</span></h2>
+    <div class="siatka jeden-mob">
+      <label class="pole"><span class="opis">Numer (kod paczkomatu)</span><input type="text" id="nr_protokolu" autocomplete="off"></label>
+      <label class="pole"><span class="opis">Data pomiaru (DD / MM / RRRR)</span>
+        <span class="siatka k3 zostaw" style="gap:6px;grid-template-columns:1fr 1fr 1.5fr">
+          <input type="text" id="data_dd" class="liczba" inputmode="numeric" maxlength="2" aria-label="Dzień">
+          <input type="text" id="data_mm" class="liczba" inputmode="numeric" maxlength="2" aria-label="Miesiąc">
+          <input type="text" id="data_rr" class="liczba" inputmode="numeric" maxlength="4" aria-label="Rok">
+        </span>
+      </label>
+      <label class="pole cala"><span class="opis">Adres instalacji</span><input type="text" id="adres" autocomplete="off"></label>
+      <label class="pole"><span class="opis">Numer seryjny maszyny</span><input type="text" id="nr_seryjny" autocomplete="off"></label>
+      <label class="pole"><span class="opis">Typ maszyny</span><input type="text" id="typ_maszyny" autocomplete="off"></label>
+      <div class="cala wiersz">
+        <label class="przycisk">📷 Odczytaj tabliczkę ze zdjęcia<input type="file" id="plikTabliczka" accept="image/*" capture="environment"></label>
+        <span class="info" style="margin:0">Wpisze nr seryjny i typ – sprawdź odczyt.</span>
+      </div>
+      <label class="pole"><span class="opis">Podwykonawca</span><input type="text" id="podwykonawca" value="HOVERBUD"></label>
+    </div>
+  </section>
+
+  <!-- 1e. PRZYRZĄD -->
+  <section class="karta">
+    <h2><span><span class="nr">1e</span>Przyrząd pomiarowy</span></h2>
+    <div class="siatka k4">
+      <label class="pole"><span class="opis">Nazwa</span><input type="text" id="m_nazwa" class="zapamietaj" value="Sonel"></label>
+      <label class="pole"><span class="opis">Typ</span><input type="text" id="m_typ" class="zapamietaj" value="MPI-540"></label>
+      <label class="pole"><span class="opis">Nr fabryczny</span><input type="text" id="m_nr" class="zapamietaj"></label>
+      <label class="pole"><span class="opis">Zastosowanie</span><input type="text" id="m_zast" class="zapamietaj" value="Pomiar"></label>
+      <label class="pole cala"><span class="opis">Świadectwo wzorcowania (nr i ważność)</span><input type="text" id="swiadectwo" class="zapamietaj"></label>
+    </div>
+    <p class="podp" id="podpSwiadectwo"></p>
+  </section>
+
+  <!-- ZABEZPIECZENIA -->
+  <section class="karta">
+    <h2><span>Zabezpieczenia (dane z aparatów)</span></h2>
+    <div class="siatka">
+      <fieldset><legend>W paczkomacie</legend>
+        <div class="siatka">
+          <label class="pole"><span class="opis">In [A]</span><input type="text" id="in_p" class="liczba" value="10"></label>
+          <label class="pole"><span class="opis">Charakterystyka</span><select id="typ_in_p"><option>B</option><option>C</option><option>D</option></select></label>
+          <label class="pole"><span class="opis">IΔn [A]</span><input type="text" id="din_p" class="liczba" value="0,03"></label>
+          <label class="pole"><span class="opis">Typ RCD</span><select id="typ_din_p"><option>AC</option><option>A</option></select></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>W przyłączu</legend>
+        <div class="siatka">
+          <label class="pole"><span class="opis">In [A]</span><input type="text" id="in_prz" class="liczba" value="16"></label>
+          <label class="pole"><span class="opis">Charakterystyka</span><select id="typ_in_prz"><option>B</option><option>C</option><option>D</option></select></label>
+          <label class="pole"><span class="opis">IΔn [A]</span><input type="text" id="din_prz" class="liczba" value="0,03"></label>
+          <label class="pole"><span class="opis">Typ RCD</span><select id="typ_din_prz"><option>AC</option><option>A</option></select></label>
+        </div>
+      </fieldset>
+    </div>
+    <label class="checkbox"><input type="checkbox" id="selektywnosc" checked> Zachowana selektywność zabezpieczeń</label>
+  </section>
+
+  <!-- 2. SIEĆ + ŚRODOWISKO -->
+  <section class="karta">
+    <h2><span><span class="nr">2</span>Napięcie i warunki pomiaru</span><span class="stan brak" id="stan_napiecie">—</span></h2>
+    <div class="siatka k4">
+      <label class="pole"><span class="opis">Napięcie Uo [V]</span><input type="text" id="napiecie" class="liczba" inputmode="decimal"></label>
+      <label class="pole"><span class="opis">Częstotliwość [Hz]</span><input type="text" id="czest" class="liczba" inputmode="decimal"></label>
+      <label class="pole"><span class="opis">Temperatura [°C]</span><input type="text" id="temp" class="liczba" inputmode="decimal"></label>
+      <label class="pole"><span class="opis">Wilgotność [%]</span><input type="text" id="wilg" class="liczba" inputmode="decimal"></label>
+    </div>
+    <div class="wiersz" style="margin-top:10px;align-items:flex-end">
+      <label class="pole" style="max-width:150px"><span class="opis">Godzina pomiaru</span><input type="time" id="godzina" step="3600"></label>
+      <button type="button" class="przycisk" id="btnPogoda">🌡 Temperatura i wilgotność z archiwum pogody</button>
+    </div>
+    <p class="podp" id="podpPogoda">Uzupełni się samo z zarejestrowanej pogody dla miasta z adresu, daty i godziny pomiaru (Open-Meteo). Jeśli mierzyłeś na miejscu – wpisz swoje wartości.</p>
+    <div class="wynik" id="wynik_napiecie">Wymagane: 207 V &lt; Uo &lt; 253 V (pkt 7.1).</div>
+  </section>
+
+  <!-- 4. IZOLACJA -->
+  <section class="karta">
+    <h2><span><span class="nr">4</span>Rezystancja izolacji</span><span class="stan brak" id="stan_izolacja">—</span></h2>
+    <div class="siatka k4">
+      <label class="pole"><span class="opis">L-N [MΩ]</span><input type="text" id="iz1" class="liczba" inputmode="decimal" placeholder="np. >2000"></label>
+      <label class="pole"><span class="opis">L-PE [MΩ]</span><input type="text" id="iz2" class="liczba" inputmode="decimal"></label>
+      <label class="pole"><span class="opis">N-PE [MΩ]</span><input type="text" id="iz3" class="liczba" inputmode="decimal"></label>
+      <label class="pole"><span class="opis">Napięcie próby [V]</span><select id="prob"><option>1000</option><option>500</option></select></label>
+      <label class="pole"><span class="opis">Rodzaj kabla</span>
+        <select id="rodzajKabla"><option value="1">Ziemny (≥ 1 MΩ)</option><option value="0,5">Zwykły (≥ 0,5 MΩ)</option></select></label>
+    </div>
+    <div class="wynik" id="wynik_izolacja"></div>
+  </section>
+
+  <!-- 5. CIĄGŁOŚĆ PE -->
+  <section class="karta">
+    <h2><span><span class="nr">5</span>Ciągłość połączeń wyrównawczych</span><span class="stan brak" id="stan_pe">—</span></h2>
+    <div class="siatka k4" id="pePola"></div>
+    <div class="wynik" id="wynik_pe"></div>
+  </section>
+
+  <!-- 6. UZIEMIENIE -->
+  <section class="karta">
+    <h2><span><span class="nr">6</span>Rezystancja uziemienia</span><span class="stan brak" id="stan_uziemienie">—</span></h2>
+    <div class="przelacznik" role="group" aria-label="Metoda pomiaru uziemienia">
+      <button type="button" id="metoda61" aria-pressed="true">6.1 Metoda 3-punktowa<br><small>jest lokalny uziom (szpilka)</small></button>
+      <button type="button" id="metoda62" aria-pressed="false">6.2 Impedancja pętli zwarcia<br><small>brak lokalnego uziomu</small></button>
+    </div>
+
+    <div id="blok61">
+      <p class="info">Sondy w jednej linii: T2 min. 10 m od uziomu, T1 min. 10 m za T2. Pomiar 2 i 3: T2 przesunięta o ok. 3 m w stronę T i w stronę T1 (pkt 7.3.1).</p>
+      <div class="siatka k3 zostaw">
+        <label class="pole"><span class="opis">Pomiar 1 [Ω]</span><input type="text" id="u1" class="liczba" inputmode="decimal"></label>
+        <label class="pole"><span class="opis">Pomiar 2 [Ω]</span><input type="text" id="u2" class="liczba" inputmode="decimal"></label>
+        <label class="pole"><span class="opis">Pomiar 3 [Ω]</span><input type="text" id="u3" class="liczba" inputmode="decimal"></label>
+      </div>
+      <div class="siatka k4" style="margin-top:10px">
+        <label class="pole"><span class="opis">Rodzaj uziomu</span>
+          <select id="u_rodzaj"><option value="0">Pionowy &gt; 5 m</option><option value="1" selected>Pionowy 2,5–5 m</option><option value="2">Poziomy ~1 m</option></select></label>
+        <label class="pole"><span class="opis">Grunt</span>
+          <select id="u_grunt"><option value="0">Suchy</option><option value="1" selected>Wilgotny</option><option value="2">Bardzo wilgotny</option></select></label>
+        <label class="pole"><span class="opis">kp</span><input type="text" id="u_kp" class="liczba" readonly></label>
+        <label class="pole"><span class="opis">Dopuszczalna [Ω]</span><input type="text" id="u_dop" class="liczba" value="10"></label>
+        <label class="pole"><span class="opis">Średnia Rx [Ω]</span><input type="text" id="u_rx" class="liczba" readonly></label>
+        <label class="pole"><span class="opis">R = Rx · kp [Ω]</span><input type="text" id="u_r" class="liczba" readonly></label>
+      </div>
+    </div>
+
+    <div id="blok62" class="ukryte">
+      <p class="info">Pomiar Z L-PE z RCD przez adapter w złączu WAGO MCS (pkt 7.3.2).</p>
+      <div class="siatka k4">
+        <label class="pole"><span class="opis">Zmierzona [Ω]</span><input type="text" id="zp_rx" class="liczba" inputmode="decimal"></label>
+        <label class="pole"><span class="opis">kp</span><input type="text" id="zp_kp" class="liczba" inputmode="decimal" value="1"></label>
+        <label class="pole"><span class="opis">R = Rx · kp [Ω]</span><input type="text" id="zp_r" class="liczba" readonly></label>
+        <label class="pole"><span class="opis">Dopuszczalna [Ω]</span><input type="text" id="zp_dop" class="liczba" value="10"></label>
+      </div>
+    </div>
+    <div class="wynik" id="wynik_uziemienie"></div>
+  </section>
+
+  <!-- 7 i 8. RCD -->
+  <section class="karta">
+    <h2><span><span class="nr">7–8</span>Wyłączniki różnicowoprądowe</span><span class="stan brak" id="stan_rcd">—</span></h2>
+    <p class="info" id="rcdWymogi"></p>
+    <div class="siatka">
+      <fieldset><legend>7. RCD w maszynie</legend>
+        <label class="checkbox"><input type="checkbox" id="rcd_m_ogl"> Oględziny pozytywne, przycisk „Test” działa, wyłącznik wyłączył</label>
+        <div class="siatka">
+          <label class="pole"><span class="opis">tΔ przy 5×IΔn [ms]</span><input type="text" id="rcd_m_tx5" class="liczba" inputmode="decimal"></label>
+          <label class="pole"><span class="opis">tΔ przy 1×IΔn [ms]</span><input type="text" id="rcd_m_tx1" class="liczba" inputmode="decimal"></label>
+          <label class="pole"><span class="opis">Prąd zadziałania IΔ [mA]</span><input type="text" id="rcd_m_i" class="liczba" inputmode="decimal"></label>
+          <label class="pole"><span class="opis">Napięcie dotykowe Ub [V]</span><input type="text" id="rcd_m_ub" class="liczba" inputmode="decimal"></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>8. RCD w przyłączu</legend>
+        <label class="checkbox"><input type="checkbox" id="rcd_p_ogl"> Oględziny pozytywne, przycisk „Test” działa, wyłącznik wyłączył</label>
+        <div class="siatka">
+          <label class="pole"><span class="opis">tΔ przy 5×IΔn [ms]</span><input type="text" id="rcd_p_tx5" class="liczba" inputmode="decimal"></label>
+          <label class="pole"><span class="opis">tΔ przy 1×IΔn [ms]</span><input type="text" id="rcd_p_tx1" class="liczba" inputmode="decimal"></label>
+          <label class="pole"><span class="opis">Prąd zadziałania IΔ [mA]</span><input type="text" id="rcd_p_i" class="liczba" inputmode="decimal"></label>
+          <label class="pole"><span class="opis">Napięcie dotykowe Ub [V]</span><input type="text" id="rcd_p_ub" class="liczba" inputmode="decimal"></label>
+        </div>
+      </fieldset>
+    </div>
+    <div class="wynik" id="wynik_rcd"></div>
+  </section>
+
+  <!-- 9. PĘTLA ZWARCIA -->
+  <section class="karta">
+    <h2><span><span class="nr">9</span>Impedancja pętli zwarcia</span><span class="stan brak" id="stan_zs">—</span></h2>
+    <p class="info">Zs dopuszczalna = Uo / (k · In); k: B = 5, C = 10, D = 20 (pkt 7.6).</p>
+    <fieldset><legend>Główne zabezpieczenie paczkomatu</legend>
+      <div class="siatka k5">
+        <label class="pole"><span class="opis">In [A]</span><input type="text" id="p9_in_1" class="liczba" readonly></label>
+        <label class="pole"><span class="opis">k</span><input type="text" id="p9_k_1" class="liczba" readonly></label>
+        <label class="pole"><span class="opis">Ia [A]</span><input type="text" id="p9_ia_1" class="liczba" readonly></label>
+        <label class="pole"><span class="opis">Zs zmierzona [Ω]</span><input type="text" id="p9_zsm_1" class="liczba" inputmode="decimal"></label>
+        <label class="pole"><span class="opis">Zs dopuszcz. [Ω]</span><input type="text" id="p9_zsd_1" class="liczba" readonly></label>
+      </div>
+    </fieldset>
+    <fieldset style="margin-top:10px"><legend>Zabezpieczenie w przyłączu</legend>
+      <div class="siatka k5">
+        <label class="pole"><span class="opis">In [A]</span><input type="text" id="p9_in_2" class="liczba" readonly></label>
+        <label class="pole"><span class="opis">k</span><input type="text" id="p9_k_2" class="liczba" readonly></label>
+        <label class="pole"><span class="opis">Ia [A]</span><input type="text" id="p9_ia_2" class="liczba" readonly></label>
+        <label class="pole"><span class="opis">Zs zmierzona [Ω]</span><input type="text" id="p9_zsm_2" class="liczba" inputmode="decimal"></label>
+        <label class="pole"><span class="opis">Zs dopuszcz. [Ω]</span><input type="text" id="p9_zsd_2" class="liczba" readonly></label>
+      </div>
+    </fieldset>
+    <div class="wynik" id="wynik_zs"></div>
+  </section>
+
+  <!-- OGLĘDZINY -->
+  <section class="karta">
+    <h2><span>Oględziny</span></h2>
+    <label class="checkbox"><input type="checkbox" id="ogledziny"> Oględziny instalacji pozytywne, nie stwierdzono uszkodzeń mocowania</label>
+    <p class="info" style="margin:0">Niezaznaczone pola oględzin zostaną w PDF puste – zaznaczysz je ręcznie.</p>
+  </section>
+</main>
+
+<div class="dol">
+  <span class="podsum" id="podsum">Wpisz pomiary</span>
+  <button type="button" class="glowny" id="btnPdf">📄 Pobierz PDF</button>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
