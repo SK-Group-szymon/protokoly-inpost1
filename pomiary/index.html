@@ -89,6 +89,56 @@
   #komunikat { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: var(--tusz); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; z-index: 20; max-width: 92vw; display: none; }
   .ukryte { display: none !important; }
   @media (prefers-reduced-motion: no-preference) { button { transition: background .15s; } }
+
+  /* ---------- KOLORY ---------- */
+  body { background: linear-gradient(180deg, #e9f0fb 0, #f4f1fb 420px, #f3f5f9 100%); }
+  header.gora {
+    background: linear-gradient(115deg, #0b3d91 0%, #1565c0 50%, #00897b 100%); border: 0; color: #fff;
+    padding: 18px 20px; box-shadow: 0 4px 18px rgba(11, 61, 145, .25);
+  }
+  header.gora h1 { font-size: 20px; }
+  header.gora p { color: rgba(255, 255, 255, .85); }
+  header.gora button { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .45); color: #fff; }
+  header.gora button:hover { background: rgba(255, 255, 255, .28); }
+  main { gap: 16px; padding: 16px 12px; }
+  main > section:nth-of-type(1)  { --kolor: #6d4aff; --kolor-tlo: #f1edff; }
+  main > section:nth-of-type(2)  { --kolor: #1565c0; --kolor-tlo: #e8f1fc; }
+  main > section:nth-of-type(3)  { --kolor: #00838f; --kolor-tlo: #e3f5f6; }
+  main > section:nth-of-type(4)  { --kolor: #5e35b1; --kolor-tlo: #efeafa; }
+  main > section:nth-of-type(5)  { --kolor: #ef6c00; --kolor-tlo: #fff2e5; }
+  main > section:nth-of-type(6)  { --kolor: #c2185b; --kolor-tlo: #fce8f0; }
+  main > section:nth-of-type(7)  { --kolor: #00897b; --kolor-tlo: #e2f4f2; }
+  main > section:nth-of-type(8)  { --kolor: #a1680a; --kolor-tlo: #fbf2e1; }
+  main > section:nth-of-type(9)  { --kolor: #d84315; --kolor-tlo: #fdece6; }
+  main > section:nth-of-type(10) { --kolor: #3949ab; --kolor-tlo: #eaecf8; }
+  main > section:nth-of-type(11) { --kolor: #546e7a; --kolor-tlo: #edf1f3; }
+  section.karta {
+    border: 0; border-top: 5px solid var(--kolor, var(--akcja)); border-radius: 14px; padding: 18px;
+    box-shadow: 0 2px 10px rgba(30, 40, 80, .07);
+  }
+  section.karta > h2 { color: var(--kolor); font-size: 17px; }
+  section.karta > h2 .nr {
+    display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 7px; border-radius: 99px;
+    background: var(--kolor); color: #fff; font-size: 13px; margin-right: 8px;
+  }
+  section.karta input:focus, section.karta select:focus { border-color: var(--kolor); outline-color: color-mix(in srgb, var(--kolor) 30%, transparent); }
+  section.karta input[readonly] { background: var(--kolor-tlo); border-color: transparent; }
+  section.karta .przycisk, section.karta button:not(.glowny) { background: var(--kolor-tlo); border-color: transparent; color: var(--kolor); }
+  section.karta .przycisk:hover, section.karta button:not(.glowny):hover { filter: brightness(.96); }
+  .przelacznik { border-color: var(--kolor); }
+  .przelacznik button[aria-pressed=true] { background: var(--kolor) !important; color: #fff !important; }
+  .przelacznik button[aria-pressed=false] { background: #fff !important; color: var(--tusz) !important; }
+  .lista-lok button { background: #fff !important; color: var(--tusz) !important; }
+  .lista-lok button:hover { background: var(--kolor-tlo) !important; }
+  .lista-lok button b { color: var(--kolor); }
+  fieldset { border-color: color-mix(in srgb, var(--kolor) 30%, #fff); background: color-mix(in srgb, var(--kolor-tlo) 40%, #fff); }
+  fieldset legend { color: var(--kolor); }
+  .checkbox input { accent-color: var(--kolor); }
+  .wynik { background: #f3f5f9; }
+  .dol { box-shadow: 0 -4px 16px rgba(30, 40, 80, .1); border-top: 0; }
+  button.glowny { background: linear-gradient(135deg, #ff8f00, #f4511e); border: 0; box-shadow: 0 3px 10px rgba(244, 81, 30, .35); padding: 8px 20px; }
+  button.glowny:hover { background: linear-gradient(135deg, #f57c00, #e64a19); }
+  #komunikat { background: #1d2b4f; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); }
 </style>
 </head>
 <body>
