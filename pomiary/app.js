@@ -227,9 +227,8 @@ function odswiez() {
   if (zle) { p.className = "podsum zle"; p.textContent = `${zle} ${zle === 1 ? "sekcja nie spełnia" : "sekcje nie spełniają"} wymagań`; }
   else if (brak) { p.className = "podsum"; p.textContent = `Do uzupełnienia: ${brak} ${brak === 1 ? "sekcja" : brak < 5 ? "sekcje" : "sekcji"}`; }
   else { p.className = "podsum ok"; p.textContent = "Wszystkie pomiary spełniają wymagania"; }
-  potwierdzBraki = false;
 }
-document.addEventListener("input", odswiez);
+document.addEventListener("input", () => { potwierdzBraki = false; odswiez(); });
 document.addEventListener("change", odswiez);
 
 // ---------- EXCEL: LISTA MONTAŻY ----------
