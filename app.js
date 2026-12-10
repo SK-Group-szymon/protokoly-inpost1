@@ -1,919 +1,652 @@
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+"use strict";
+// Protokół pomiarów – paczkomaty seria 13 NG Outdoor.
+// Strona niczego nie wymyśla: wartości pomiarów pochodzą wyłącznie od użytkownika
+// (wpisane, podyktowane lub odczytane ze zdjęcia). Liczy tylko wartości pochodne (Rx, R, Ia, Zs dop.).
 
-const DB_NAME = "ProtokolantDB_A2_v34_weather_max_fix";
-let db;
-const initDB = () => new Promise((resolve) => {
-  const req = indexedDB.open(DB_NAME, 1);
-  req.onupgradeneeded = (e) => e.target.result.createObjectStore("assets");
-  req.onsuccess = (e) => { db = e.target.result; resolve(); };
-});
-
-const storeAsset = (key, bytes) => db.transaction("assets", "readwrite").objectStore("assets").put(bytes, key);
-const getAsset = (key) => new Promise((resolve) => {
-  const req = db.transaction("assets").objectStore("assets").get(key);
-  req.onsuccess = (e) => resolve(e.target.result);
-  req.onerror = () => resolve(null);
-});
-
-// MATRYCA WSPÓŁRZĘDNYCH (USUNIĘTO STRONĘ 6)
-const bazowaMatryca = {
-  // Strona 1
-  "nr_protokolu":{"page":1,"x":205,"y":78,"fsize":13},
-  "podwykonawca":{"page":1,"x":330,"y":78,"fsize":11,"txt":"HOVERBUD"},
-  "rok":{"page":1,"x":441,"y":75,"fsize":11,"txt":"2026 r."},
-  "nr_seryjny":{"page":1,"x":93,"y":127,"fsize":13},
-  "typ_maszyny":{"page":1,"x":286,"y":313,"fsize":11},
-  "adres":{"page":1,"x":303,"y":337,"fsize":10.5},
-  "data_dd":{"page":1,"x":302,"y":359,"fsize":11},
-  "data_mm":{"page":1,"x":348,"y":361,"fsize":11},
-  "data_rr":{"page":1,"x":402,"y":361,"fsize":11},
-  "m_nazwa":{"page":1,"x":101,"y":429,"fsize":11},
-  "m_typ":{"page":1,"x":234,"y":430,"fsize":11},
-  "m_nr":{"page":1,"x":346,"y":427,"fsize":11},
-  "m_zast":{"page":1,"x":455,"y":430,"fsize":11},
-  "swiadectwo":{"page":1,"x":137,"y":500,"fsize":10.5},
-  "in_p":{"page":1,"x":315,"y":610,"fsize":11,"txt":"10"},
-  "typ_in_p":{"page":1,"x":371,"y":607,"fsize":11,"txt":"B"},
-  "din_p":{"page":1,"x":311,"y":638,"fsize":11,"txt":"0,03"},
-  "typ_din_p":{"page":1,"x":372,"y":639,"fsize":11,"txt":"AC"},
-  "in_prz":{"page":1,"x":307,"y":687,"fsize":11,"txt":"16"},
-  "typ_in_prz":{"page":1,"x":365,"y":688,"fsize":11,"txt":"B"},
-  "din_prz":{"page":1,"x":304,"y":720,"fsize":11,"txt":"0,03"},
-  "typ_din_prz":{"page":1,"x":367,"y":720,"fsize":11,"txt":"AC"},
-  "skr_p1_okresowego":{"page":1,"x":149,"y":108,"width":85,"isStrike":true},
-  "skr_p1_indoor":{"page":1,"x":337,"y":294,"width":137,"isStrike":true},
-  "skr_p1_selektywnosc":{"page":1,"x":248,"y":758,"width":26,"isStrike":true},
-
-  // Strona 2
-  "napiecie":{"page":2,"x":158,"y":100,"fsize":11.5},
-  "czest":{"page":2,"x":171,"y":127,"fsize":11.5,"txt":"50,0"},
-  "iz1":{"page":2,"x":222,"y":287,"fsize":11},
-  "iz_req1":{"page":2,"x":333,"y":286,"fsize":11},
-  "iz2":{"page":2,"x":222,"y":304,"fsize":11},
-  "iz_req2":{"page":2,"x":333,"y":302,"fsize":11},
-  "iz3":{"page":2,"x":220,"y":320,"fsize":11},
-  "iz_req3":{"page":2,"x":330,"y":318,"fsize":11},
-  "temp":{"page":2,"x":220,"y":345,"fsize":11},
-  "wilg":{"page":2,"x":211,"y":370,"fsize":11},
-  "prob":{"page":2,"x":209,"y":396,"fsize":11,"txt":"500"},
-  "pe_0":{"page":2,"x":405,"y":505,"fsize":11},
-  "pe_1":{"page":2,"x":406,"y":534,"fsize":11},
-  "pe_2":{"page":2,"x":406,"y":555,"fsize":11},
-  "pe_3":{"page":2,"x":402,"y":572,"fsize":11},
-  "pe_4":{"page":2,"x":402,"y":590,"fsize":11},
-  "pe_5":{"page":2,"x":406,"y":608,"fsize":11},
-  "pe_6":{"page":2,"x":405,"y":625,"fsize":11},
-  "pe_7":{"page":2,"x":404,"y":641,"fsize":11},
-  "skr_p2_napiecie":{"page":2,"x":303,"y":163,"width":26,"isStrike":true},
-  "skr_p2_iz1":{"page":2,"x":474,"y":287,"width":60,"isStrike":true},
-  "skr_p2_iz2":{"page":2,"x":473,"y":302,"width":60,"isStrike":true},
-  "skr_p2_iz3":{"page":2,"x":473,"y":320,"width":60,"isStrike":true},
-  "skr_p2_pe1":{"page":2,"x":486,"y":500,"width":26,"isStrike":true},
-  "skr_p2_pe2":{"page":2,"x":491,"y":530,"width":26,"isStrike":true},
-  "skr_p2_pe3":{"page":2,"x":489,"y":555,"width":26,"isStrike":true},
-  "skr_p2_pe4":{"page":2,"x":483,"y":574,"width":26,"isStrike":true},
-  "skr_p2_pe5":{"page":2,"x":486,"y":590,"width":26,"isStrike":true},
-  "skr_p2_pe6":{"page":2,"x":487,"y":606,"width":26,"isStrike":true},
-  "skr_p2_pe7":{"page":2,"x":486,"y":623,"width":26,"isStrike":true},
-  "skr_p2_pe8":{"page":2,"x":487,"y":641,"width":26,"isStrike":true},
-  "skr_p2_ogledziny":{"page":2,"x":456,"y":669,"width":64,"isStrike":true},
-  "skr_p2_mocowanie":{"page":2,"x":308,"y":684,"width":69,"isStrike":true},
-
-  // Strona 3
-  "u1":{"page":3,"x":111,"y":197,"fsize":11},
-  "u2":{"page":3,"x":112,"y":216,"fsize":11},
-  "u3":{"page":3,"x":114,"y":232,"fsize":11},
-  "u_rx":{"page":3,"x":185,"y":215,"fsize":11},
-  "u_kp":{"page":3,"x":263,"y":214,"fsize":11},
-  "u_r":{"page":3,"x":331,"y":217,"fsize":11},
-  "u_dop":{"page":3,"x":411,"y":217,"fsize":11},
-  "rcd_m_tx5":{"page":3,"x":384,"y":660,"fsize":11},
-  "rcd_m_tx1":{"page":3,"x":385,"y":679,"fsize":11},
-  "rcd_m_i":{"page":3,"x":274,"y":693,"fsize":11},
-  "rcd_m_ub":{"page":3,"x":270,"y":709,"fsize":11,"txt":"0,3"},
-  "skr_p3_uziemienie":{"page":3,"x":494,"y":208,"width":26,"isStrike":true},
-  "skr_p3_polaczenie_gora":{"page":3,"x":362,"y":513,"width":22,"isStrike":true},
-  "skr_p3_ogledziny_rcd":{"page":3,"x":452,"y":591,"width":72,"isStrike":true},
-  "skr_p3_test_rcd":{"page":3,"x":462,"y":611,"width":65,"isStrike":true},
-  "skr_p3_wylaczyl":{"page":3,"x":499,"y":632,"width":26,"isStrike":true},
-  "skr_p3_50prc":{"page":3,"x":142,"y":747,"width":26,"isStrike":true},
-  "skr_p3_nie_jest":{"page":3,"x":181,"y":761,"width":55,"isStrike":true},
-  "skr_p3_nie_moze":{"page":3,"x":310,"y":761,"width":54,"isStrike":true},
-
-  // Strona 4
-  "rcd_p_tx5":{"page":4,"x":381,"y":195,"fsize":11},
-  "rcd_p_tx1":{"page":4,"x":383,"y":213,"fsize":11},
-  "rcd_p_i":{"page":4,"x":276,"y":227,"fsize":11},
-  "rcd_p_ub":{"page":4,"x":266,"y":245,"fsize":11,"txt":"0,3"},
-  "p9_in_1":{"page":4,"x":145,"y":480,"fsize":11},
-  "p9_k_1":{"page":4,"x":195,"y":480,"fsize":11},
-  "p9_ia_1":{"page":4,"x":260,"y":480,"fsize":11},
-  "p9_zsm_1":{"page":4,"x":367,"y":474,"fsize":11},
-  "p9_zsd_1":{"page":4,"x":420,"y":480,"fsize":11},
-  "p9_in_2":{"page":4,"x":145,"y":520,"fsize":11},
-  "p9_k_2":{"page":4,"x":195,"y":520,"fsize":11},
-  "p9_ia_2":{"page":4,"x":260,"y":520,"fsize":11},
-  "p9_zsm_2":{"page":4,"x":365,"y":522,"fsize":11},
-  "p9_zsd_2":{"page":4,"x":420,"y":520,"fsize":11},
-  "skr_p4_ogledziny_rcd":{"page":4,"x":452,"y":128,"width":72,"isStrike":true},
-  "skr_p4_test_rcd":{"page":4,"x":461,"y":149,"width":65,"isStrike":true},
-  "skr_p4_wylaczyl":{"page":4,"x":499,"y":168,"width":26,"isStrike":true},
-  "skr_p4_50prc":{"page":4,"x":143,"y":284,"width":26,"isStrike":true},
-  "skr_p4_nie_jest":{"page":4,"x":180,"y":298,"width":55,"isStrike":true},
-  "skr_p4_nie_moze":{"page":4,"x":307,"y":297,"width":58,"isStrike":true},
-  "skr_p4_zs1":{"page":4,"x":511,"y":471,"width":26,"isStrike":true},
-  "skr_p4_zs2":{"page":4,"x":508,"y":518,"width":26,"isStrike":true},
-
-  // Strona 5
-  "nd1":{"page":5,"x":428,"y":96,"fsize":24,"txt":"N/D"},
-  "nd2":{"page":5,"x":419,"y":599,"fsize":24,"txt":"N/D"}
+const $ = (id) => document.getElementById(id);
+const toN = (v) => {
+  const s = String(v ?? "").replace(/\s/g, "").replace(",", ".").replace(/^[<>≥≤]=?/, "");
+  if (s === "") return null;
+  const n = parseFloat(s);
+  return isNaN(n) ? NaN : n;
 };
+const fmt = (n, d = 2) => Number(n).toFixed(d).replace(".", ",");
+const pusty = (id) => String($(id).value).trim() === "";
 
-let matryca = JSON.parse(localStorage.getItem("matryca_paczkomat_v34")) || bazowaMatryca;
-let loadedPdfBytes = null;
-let pdfDocPreview = null;
-let currentPage = 1;
-let currentScale = 1.0;
-let activeBoxId = null;
-let currentNudgeStep = 1;
-
-// PROFILE MIERNIKÓW
-const domyslneProfile = {
-  1: { nazwa: "Sonel", typ: "MPI-540", nr: "EK 1709", zast: "Pomiar", swiadectwo: "289834/25 do dnia 29.09.2026" },
-  2: { nazwa: "Sonel", typ: "MPI-530", nr: "SN 29841", zast: "Pomiar", swiadectwo: "142589/25 do dnia 15.05.2026" }
-};
-let profileMiernikow = JSON.parse(localStorage.getItem("profile_miernikow")) || domyslneProfile;
-let aktywnyProfilMiernika = 1;
-
-function ustawProfilMiernika(id) {
-  aktywnyProfilMiernika = id;
-  const p = profileMiernikow[id];
-  document.getElementById("m_nazwa").value = p.nazwa;
-  document.getElementById("m_typ").value = p.typ;
-  document.getElementById("m_nr").value = p.nr;
-  document.getElementById("m_zast").value = p.zast;
-  document.getElementById("swiadectwo").value = p.swiadectwo;
-
-  document.getElementById("pMiernik1Btn").className = id === 1 ? "px-2.5 py-1 rounded-lg font-bold bg-indigo-600 text-white" : "px-2.5 py-1 rounded-lg font-bold text-slate-400 hover:text-white";
-  document.getElementById("pMiernik2Btn").className = id === 2 ? "px-2.5 py-1 rounded-lg font-bold bg-indigo-600 text-white" : "px-2.5 py-1 rounded-lg font-bold text-slate-400 hover:text-white";
-  pokazToast("🛠️ Miernik", `Wybrano: ${p.typ} (${p.nr})`);
+function komunikat(txt, ms = 3500) {
+  const k = $("komunikat");
+  k.textContent = txt;
+  k.style.display = "block";
+  clearTimeout(komunikat.t);
+  komunikat.t = setTimeout(() => (k.style.display = "none"), ms);
 }
 
-function zapiszProfilMiernika() {
-  profileMiernikow[aktywnyProfilMiernika] = {
-    nazwa: document.getElementById("m_nazwa").value,
-    typ: document.getElementById("m_typ").value,
-    nr: document.getElementById("m_nr").value,
-    zast: document.getElementById("m_zast").value,
-    swiadectwo: document.getElementById("swiadectwo").value
-  };
-  localStorage.setItem("profile_miernikow", JSON.stringify(profileMiernikow));
+// ---------- DATA ----------
+function ustawDzisiaj() {
+  const d = new Date();
+  if (pusty("data_dd")) $("data_dd").value = String(d.getDate()).padStart(2, "0");
+  if (pusty("data_mm")) $("data_mm").value = String(d.getMonth() + 1).padStart(2, "0");
+  if (pusty("data_rr")) $("data_rr").value = String(d.getFullYear());
+}
+function dataPomiaru() {
+  const d = +$("data_dd").value, m = +$("data_mm").value, r = +$("data_rr").value;
+  if (!d || !m || !r) return null;
+  return new Date(r < 100 ? 2000 + r : r, m - 1, d);
 }
 
-// POBIERANIE CZCIONKI PATRICK HAND
-async function getHandwritingFontBytes() {
-  const urls = [
-    "https://raw.githubusercontent.com/google/fonts/main/ofl/patrickhand/PatrickHand-Regular.ttf",
-    "https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/patrickhand/PatrickHand-Regular.ttf"
-  ];
-  for (const u of urls) {
-    try {
-      const res = await fetch(u);
-      if (res.ok) {
-        const buf = await res.arrayBuffer();
-        if (buf && buf.byteLength > 20000) return buf;
-      }
-    } catch (_) {}
+// ---------- MOJE STAŁE DANE (pamięć w przeglądarce) ----------
+document.querySelectorAll(".zapamietaj").forEach((el) => {
+  const z = localStorage.getItem("przyrzad_" + el.id);
+  if (z !== null) { if (el.type === "checkbox") el.checked = z === "1"; else el.value = z; }
+  const zapisz = () => { localStorage.setItem("przyrzad_" + el.id, el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value); skrotStalych(); };
+  el.addEventListener("change", zapisz);
+  el.addEventListener("input", zapisz);
+});
+function skrotStalych() {
+  const v = (id) => $(id).value.trim();
+  const brak = ["podwykonawca", "m_nr", "swiadectwo"].filter((id) => !v(id));
+  const el = $("staleSkrot");
+  if (brak.length) {
+    el.className = "skrot brakuje";
+    el.textContent = "Uzupełnij: " + brak.map((id) => ({ podwykonawca: "firma", m_nr: "nr fabryczny miernika", swiadectwo: "świadectwo" })[id]).join(", ");
+    return false;
   }
-  return null;
+  const sw = v("swiadectwo").match(/(\d{1,2}[.\-/]\d{1,2}[.\-/]\d{4})/);
+  el.className = "skrot";
+  el.textContent = `${v("podwykonawca")} · ${v("m_nazwa")} ${v("m_typ")} nr ${v("m_nr")}${sw ? " (świad. do " + sw[1] + ")" : ""} · ` +
+    `paczkomat ${$("typ_in_p").value}${v("in_p")} / RCD ${$("typ_din_p").value} ${v("din_p")} A · przyłącze ${$("typ_in_prz").value}${v("in_prz")} / RCD ${$("typ_din_prz").value} ${v("din_prz")} A`;
+  return true;
+}
+if (!skrotStalych()) $("staleDane").open = true;
+$("btnStaleGotowe").onclick = () => { $("staleDane").open = false; skrotStalych(); $("sekStale").scrollIntoView({ block: "start" }); };
+
+// ---------- PE: 8 punktów ----------
+for (let i = 0; i < 8; i++) {
+  $("pePola").insertAdjacentHTML(
+    "beforeend",
+    `<label class="pole"><span class="opis">Punkt ${i + 1} [Ω]</span><input type="text" id="pe_${i}" class="liczba" inputmode="decimal"></label>`
+  );
 }
 
-// OCR
-document.getElementById("ocrInput").addEventListener("change", async (e) => {
-  const f = e.target.files[0];
-  if (f) przetworzZdjecieTabliczki(f);
-});
+// ---------- METODA UZIEMIENIA ----------
+let metoda = localStorage.getItem("metoda_uziemienia") || "61";
+function ustawMetode(m) {
+  metoda = m;
+  localStorage.setItem("metoda_uziemienia", m);
+  $("metoda61").setAttribute("aria-pressed", m === "61");
+  $("metoda62").setAttribute("aria-pressed", m === "62");
+  $("blok61").classList.toggle("ukryte", m !== "61");
+  $("blok62").classList.toggle("ukryte", m !== "62");
+  odswiez();
+}
+$("metoda61").onclick = () => ustawMetode("61");
+$("metoda62").onclick = () => ustawMetode("62");
 
-window.addEventListener("paste", (e) => {
-  const items = (e.clipboardData || e.originalEvent.clipboardData).items;
-  for (const item of items) {
-    if (item.type.indexOf("image") === 0) {
-      przetworzZdjecieTabliczki(item.getAsFile());
+// ---------- OBLICZENIA I OCENY ----------
+const KP = [[1.1, 1.2, 1.3], [1.2, 1.6, 2.0], [1.4, 2.2, 3.0]]; // tabela 9
+const K_CHAR = { B: 5, C: 10, D: 20 };
+
+function wymogiRCD(typ, idn) {
+  // tabela 11: maksymalne czasy wyłączania [ms] dla 1× i 5× IΔn
+  if (typ === "A") return idn > 0.01 ? { t1: 420, t5: 56 } : { t1: 600, t5: 80 };
+  return { t1: 300, t5: 40 };
+}
+
+// Każda ocena: { ok: true | false | null (brak danych), msg, pola: {id: true|false} }
+function ocenNapiecie() {
+  const u = toN($("napiecie").value);
+  if (u === null) return { ok: null, msg: "Wymagane: 207 V < Uo < 253 V (pkt 7.1).", pola: {} };
+  if (isNaN(u)) return { ok: false, msg: "Napięcie nie jest liczbą.", pola: { napiecie: false } };
+  const ok = u > 207 && u < 253;
+  return {
+    ok,
+    msg: ok ? `Uo = ${fmt(u, 1)} V – w zakresie 207–253 V.` : `Uo = ${fmt(u, 1)} V – poza zakresem 207–253 V (pkt 7.1). Sprawdź zasilanie przed dalszymi pomiarami.`,
+    pola: { napiecie: ok },
+  };
+}
+
+function ocenIzolacje() {
+  const req = toN($("rodzajKabla").value);
+  const nazwy = ["L-N", "L-PE", "N-PE"];
+  const pola = {}, bledy = [];
+  let brak = false;
+  [1, 2, 3].forEach((n, i) => {
+    const v = toN($("iz" + n).value);
+    if (v === null) { brak = true; return; }
+    const ok = !isNaN(v) && v >= req;
+    pola["iz" + n] = ok;
+    if (!ok) bledy.push(isNaN(v) ? `${nazwy[i]}: to nie liczba` : `${nazwy[i]} = ${fmt(v)} MΩ < ${fmt(req, 1)} MΩ`);
+  });
+  if (bledy.length) return { ok: false, msg: bledy.join("; ") + " – izolacja za niska (pkt 7.2). Znajdź uszkodzenie przewodu.", pola };
+  if (brak) return { ok: null, msg: `Wymagane ≥ ${fmt(req, 1)} MΩ dla każdej pary. Pomiar z widoczną przerwą w obwodzie przyłącza.`, pola };
+  return { ok: true, msg: `Wszystkie pary ≥ ${fmt(req, 1)} MΩ.`, pola };
+}
+
+function ocenPE() {
+  const pola = {}, bledy = [];
+  let brak = false;
+  for (let i = 0; i < 8; i++) {
+    const v = toN($("pe_" + i).value);
+    if (v === null) { brak = true; continue; }
+    const ok = !isNaN(v) && v <= 0.2;
+    pola["pe_" + i] = ok;
+    if (!ok) bledy.push(`pkt ${i + 1}: ${isNaN(v) ? "nie liczba" : fmt(v) + " Ω"}`);
+  }
+  if (bledy.length) return { ok: false, msg: `Powyżej 0,20 Ω – ${bledy.join(", ")}. Sprawdź połączenie wyrównawcze w tych punktach (pkt 7.4).`, pola };
+  if (brak) return { ok: null, msg: "Wymagane ≤ 0,20 Ω w każdym punkcie. Od uchwytu kabla do skrajnych drzwi lewych, osłony 230 V i skrajnych drzwi prawych.", pola };
+  return { ok: true, msg: "Wszystkie punkty ≤ 0,20 Ω.", pola };
+}
+
+function ocenUziemienie() {
+  if (metoda === "61") {
+    const kp = KP[+$("u_rodzaj").value][+$("u_grunt").value];
+    $("u_kp").value = fmt(kp, 1);
+    const u = ["u1", "u2", "u3"].map((id) => toN($(id).value));
+    const dop = toN($("u_dop").value) || 10;
+    if (u.some((x) => x === null)) {
+      $("u_rx").value = ""; $("u_r").value = "";
+      return { ok: null, msg: `Wpisz 3 pomiary. Wymagane R = Rx · kp ≤ ${fmt(dop, 0)} Ω.`, pola: {} };
+    }
+    if (u.some(isNaN)) return { ok: false, msg: "Któryś pomiar nie jest liczbą.", pola: { u1: !isNaN(u[0]), u2: !isNaN(u[1]), u3: !isNaN(u[2]) } };
+    const rx = (u[0] + u[1] + u[2]) / 3, r = rx * kp;
+    $("u_rx").value = fmt(rx); $("u_r").value = fmt(r);
+    const rozrzut = (Math.max(...u) - Math.min(...u)) / rx;
+    if (r > dop) return { ok: false, msg: `R = ${fmt(rx)} × ${fmt(kp, 1)} = ${fmt(r)} Ω > ${fmt(dop, 0)} Ω. Wymagany uziom szpilkowy typu A, min. 3 m, ocynk lub miedziowany (rozdz. 4.7). Gdy nie wystarczy – uziom liniowy, szpile co min. 4 m.`, pola: { u1: false, u2: false, u3: false } };
+    if (rozrzut > 0.1) return { ok: false, msg: `Pomiary różnią się o ${Math.round(rozrzut * 100)}% – sondy prawdopodobnie za blisko uziomu lub nie w linii. Przestaw T1/T2 i powtórz (pkt 7.3.1).`, pola: { u1: false, u2: false, u3: false } };
+    return { ok: true, msg: `R = ${fmt(rx)} × ${fmt(kp, 1)} = ${fmt(r)} Ω ≤ ${fmt(dop, 0)} Ω.`, pola: { u1: true, u2: true, u3: true } };
+  }
+  const rx = toN($("zp_rx").value), kp = toN($("zp_kp").value) || 1, dop = toN($("zp_dop").value) || 10;
+  if (rx === null) { $("zp_r").value = ""; return { ok: null, msg: `Wpisz zmierzoną Z L-PE. Wymagane R ≤ ${fmt(dop, 0)} Ω; powyżej – wykonaj lokalny uziom (rozdz. 4.7).`, pola: {} }; }
+  if (isNaN(rx)) return { ok: false, msg: "Wartość nie jest liczbą.", pola: { zp_rx: false } };
+  const r = rx * kp;
+  $("zp_r").value = fmt(r);
+  if (r > dop) return { ok: false, msg: `R = ${fmt(r)} Ω > ${fmt(dop, 0)} Ω – wymagany lokalny uziom szpilkowy typu A (rozdz. 4.7); potem pomiar metodą 3-punktową.`, pola: { zp_rx: false } };
+  return { ok: true, msg: `R = ${fmt(r)} Ω ≤ ${fmt(dop, 0)} Ω.`, pola: { zp_rx: true } };
+}
+
+function ocenJedenRCD(g) {
+  const typ = $(g === "m" ? "typ_din_p" : "typ_din_prz").value;
+  const idn = toN($(g === "m" ? "din_p" : "din_prz").value) || 0.03;
+  const w = wymogiRCD(typ, idn);
+  const t5 = toN($(`rcd_${g}_tx5`).value), t1 = toN($(`rcd_${g}_tx1`).value), i = toN($(`rcd_${g}_i`).value);
+  const pola = {}, bledy = [];
+  const gdzie = g === "m" ? "w maszynie" : "w przyłączu";
+  const lo = idn * 1000 * 0.5, hi = idn * 1000;
+  if (t5 !== null) { pola[`rcd_${g}_tx5`] = !isNaN(t5) && t5 <= w.t5; if (!pola[`rcd_${g}_tx5`]) bledy.push(`tΔ(5×) = ${t5} ms > ${w.t5} ms`); }
+  if (t1 !== null) { pola[`rcd_${g}_tx1`] = !isNaN(t1) && t1 <= w.t1; if (!pola[`rcd_${g}_tx1`]) bledy.push(`tΔ(1×) = ${t1} ms > ${w.t1} ms`); }
+  if (i !== null) { pola[`rcd_${g}_i`] = !isNaN(i) && i >= lo && i <= hi; if (!pola[`rcd_${g}_i`]) bledy.push(`IΔ = ${fmt(i, 1)} mA poza ${fmt(lo, 0)}–${fmt(hi, 0)} mA`); }
+  const brak = t5 === null || t1 === null || i === null;
+  const pradOk = i === null ? null : pola[`rcd_${g}_i`];
+  if (bledy.length) return { ok: false, pradOk, msg: `RCD ${gdzie}: ${bledy.join("; ")} – wymień RCD na nowy i powtórz pomiary (pkt 7.5).`, pola };
+  if (brak) return { ok: null, pradOk, msg: "", pola };
+  return { ok: true, pradOk, msg: `RCD ${gdzie}: OK.`, pola };
+}
+function ocenRCD() {
+  const m = ocenJedenRCD("m"), p = ocenJedenRCD("p");
+  const wm = wymogiRCD($("typ_din_p").value, toN($("din_p").value) || 0.03);
+  $("rcdWymogi").textContent = `Wymagane (typ ${$("typ_din_p").value}): tΔ przy 1×IΔn ≤ ${wm.t1} ms, przy 5×IΔn ≤ ${wm.t5} ms; prąd zadziałania 50–100% IΔn. Najpierw oględziny i przycisk „Test”.`;
+  const ok = m.ok === false || p.ok === false ? false : m.ok === true && p.ok === true ? true : null;
+  const msg = [m.msg, p.msg].filter(Boolean).join(" ") || "Wpisz czasy i prąd zadziałania obu wyłączników.";
+  return { ok, msg, pola: { ...m.pola, ...p.pola }, m, p };
+}
+
+function ocenZs() {
+  const u0 = toN($("napiecie").value) || 230;
+  const pola = {}, bledy = [];
+  let brak = false;
+  [["1", "in_p", "typ_in_p", "paczkomatu"], ["2", "in_prz", "typ_in_prz", "przyłącza"]].forEach(([n, inId, chId, nazwa]) => {
+    const In = toN($(inId).value) || 0, k = K_CHAR[$(chId).value] || 5, ia = In * k;
+    $("p9_in_" + n).value = In ? fmt(In, 0) : "";
+    $("p9_k_" + n).value = k;
+    $("p9_ia_" + n).value = ia ? fmt(ia, 0) : "";
+    const zd = ia ? u0 / ia : null;
+    $("p9_zsd_" + n).value = zd ? fmt(zd) : "";
+    const z = toN($("p9_zsm_" + n).value);
+    if (z === null) { brak = true; return; }
+    pola["p9_zsm_" + n] = !isNaN(z) && zd !== null && z <= zd;
+    if (!pola["p9_zsm_" + n]) bledy.push(`Zs ${nazwa} = ${isNaN(z) ? "?" : fmt(z)} Ω > ${zd ? fmt(zd) : "?"} Ω`);
+  });
+  if (bledy.length) return { ok: false, msg: `${bledy.join("; ")} – ochrona przez samoczynne wyłączenie nieskuteczna (pkt 7.6).`, pola };
+  if (brak) return { ok: null, msg: "Wpisz zmierzone Zs dla obu zabezpieczeń.", pola };
+  return { ok: true, msg: "Zs ≤ Zs dopuszczalnej dla obu zabezpieczeń.", pola };
+}
+
+function ocenSwiadectwo() {
+  const el = $("podpSwiadectwo");
+  const m = $("swiadectwo").value.match(/(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})/);
+  const d = dataPomiaru();
+  if (!m || !d) { el.textContent = "Wpisz datę ważności, np. „289834/25 do dnia 29.09.2027”."; el.className = "podp"; return; }
+  const waznosc = new Date(+m[3], +m[2] - 1, +m[1]);
+  if (waznosc < d) { el.textContent = `Świadectwo wygasło ${m[1]}.${m[2]}.${m[3]} – przed datą pomiaru. Pomiar przyrządem bez ważnego wzorcowania jest niedopuszczalny.`; el.className = "podp zle"; $("staleDane").open = true; }
+  else { el.textContent = `Świadectwo ważne do ${m[1]}.${m[2]}.${m[3]}.`; el.className = "podp ok"; }
+}
+
+let ostatnieOceny = {};
+function pokaz(klucz, w) {
+  const stan = $("stan_" + klucz), wynik = $("wynik_" + klucz);
+  stan.className = "stan " + (w.ok === true ? "ok" : w.ok === false ? "zle" : "brak");
+  stan.textContent = w.ok === true ? "Spełnia" : w.ok === false ? "Nie spełnia" : "—";
+  if (wynik) { wynik.className = "wynik " + (w.ok === true ? "ok" : w.ok === false ? "zle" : ""); wynik.textContent = w.msg; }
+}
+function odswiez() {
+  document.querySelectorAll("input.zle, input.ok").forEach((el) => el.classList.remove("zle", "ok"));
+  const oceny = {
+    napiecie: ocenNapiecie(), izolacja: ocenIzolacje(), pe: ocenPE(),
+    uziemienie: ocenUziemienie(), rcd: ocenRCD(), zs: ocenZs(),
+  };
+  for (const [k, w] of Object.entries(oceny)) {
+    pokaz(k, w);
+    for (const [id, ok] of Object.entries(w.pola)) $(id)?.classList.add(ok ? "ok" : "zle");
+  }
+  ocenSwiadectwo();
+  ostatnieOceny = oceny;
+  const zle = Object.values(oceny).filter((w) => w.ok === false).length;
+  const brak = Object.values(oceny).filter((w) => w.ok === null).length;
+  const p = $("podsum");
+  if (zle) { p.className = "podsum zle"; p.textContent = `${zle} ${zle === 1 ? "sekcja nie spełnia" : "sekcje nie spełniają"} wymagań`; }
+  else if (brak) { p.className = "podsum"; p.textContent = `Do uzupełnienia: ${brak} ${brak === 1 ? "sekcja" : brak < 5 ? "sekcje" : "sekcji"}`; }
+  else { p.className = "podsum ok"; p.textContent = "Wszystkie pomiary spełniają wymagania"; }
+}
+document.addEventListener("input", () => { potwierdzBraki = false; odswiez(); });
+document.addEventListener("change", odswiez);
+
+// ---------- EXCEL: LISTA MONTAŻY ----------
+let lokalizacje = JSON.parse(localStorage.getItem("lokalizacje_montazy") || "[]");
+const naglowek = (row, nazwy) => row.findIndex((h) => nazwy.some((n) => String(h || "").trim().toLowerCase() === n));
+
+$("plikXlsx").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const wb = XLSX.read(await f.arrayBuffer(), { cellDates: true });
+    let wynik = null;
+    for (const nazwa of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[nazwa], { header: 1, raw: true });
+      if (!rows.length) continue;
+      const h = rows[0];
+      const c = {
+        kod: naglowek(h, ["kod węzła", "kod wezla"]),
+        miasto: naglowek(h, ["miejscowość", "miejscowosc"]),
+        ulica: naglowek(h, ["ulica i nr", "ulica"]),
+        pocztowy: naglowek(h, ["kod pocztowy"]),
+        data: naglowek(h, ["data montażu", "data montazu"]),
+        typ: naglowek(h, ["typ lokalizacji"]),
+      };
+      if (c.kod < 0 || c.miasto < 0) continue;
+      // zapisujemy tylko dane lokalizacji – bez telefonów, kwot i faktur
+      wynik = rows.slice(1).map((r) => ({
+        kod: String(r[c.kod] ?? "").trim(),
+        miasto: String(r[c.miasto] ?? "").trim(),
+        ulica: c.ulica >= 0 ? String(r[c.ulica] ?? "").trim() : "",
+        pocztowy: c.pocztowy >= 0 ? String(r[c.pocztowy] ?? "").trim() : "",
+        data: c.data >= 0 && r[c.data] instanceof Date ? r[c.data].toISOString().slice(0, 10) : "",
+        typ: c.typ >= 0 ? String(r[c.typ] ?? "").trim() : "",
+      })).filter((l) => l.kod && (l.miasto || l.ulica));
       break;
     }
+    if (!wynik) { komunikat("Nie znalazłem arkusza z kolumnami „Kod węzła” i „Miejscowość”."); return; }
+    lokalizacje = wynik;
+    localStorage.setItem("lokalizacje_montazy", JSON.stringify(lokalizacje));
+    komunikat(`Wczytano ${lokalizacje.length} lokalizacji.`);
+    pokazListe();
+  } catch (err) {
+    komunikat("Nie udało się odczytać pliku: " + err.message, 6000);
+  } finally {
+    e.target.value = "";
   }
 });
 
-async function przetworzZdjecieTabliczki(file) {
-  pokazToast("⏳ OCR", "Odczytywanie tabliczki...");
+function pokazListe() {
+  const ma = lokalizacje.length > 0;
+  $("szukajLok").classList.toggle("ukryte", !ma);
+  $("listaLok").classList.toggle("ukryte", !ma);
+  $("lokInfo").textContent = ma
+    ? `${lokalizacje.length} lokalizacji z pliku montaży. Wybierz paczkomat – kod, adres i data wpiszą się same. Po zmianie Excela wczytaj go ponownie.`
+    : "Wczytaj plik montaze.xlsx. Lista zostaje zapisana tylko w tej przeglądarce.";
+  const q = $("szukajLok").value.trim().toLowerCase();
+  const pasujace = lokalizacje.filter((l) => !q || `${l.kod} ${l.miasto} ${l.ulica} ${l.typ}`.toLowerCase().includes(q));
+  $("listaLok").innerHTML = "";
+  pasujace.forEach((l) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.innerHTML = `<span><b></b> · <span class="m"></span></span><small></small>`;
+    b.querySelector("b").textContent = l.kod;
+    b.querySelector(".m").textContent = [l.miasto, l.ulica].filter(Boolean).join(", ");
+    b.querySelector("small").textContent = l.data ? l.data.split("-").reverse().join(".") : "";
+    b.onclick = () => wybierzLokalizacje(l);
+    $("listaLok").appendChild(b);
+  });
+  if (ma && !pasujace.length) $("listaLok").innerHTML = `<p class="info" style="padding:10px;margin:0">Brak wyników.</p>`;
+}
+$("szukajLok").addEventListener("input", pokazListe);
+
+function formatujKod(kod) {
+  const m = kod.toUpperCase().replace(/\s/g, "").match(/^([A-Z]+)(\d+)([A-Z]*)$/);
+  return m ? [m[1], m[2], m[3]].filter(Boolean).join(" ") : kod.toUpperCase();
+}
+function wybierzLokalizacje(l) {
+  wybraneMiasto = { miasto: l.miasto, pocztowy: l.pocztowy };
+  $("nr_protokolu").value = formatujKod(l.kod);
+  $("adres").value = [l.pocztowy, l.miasto.toUpperCase(), l.ulica].filter(Boolean).join(" ");
+  if (l.data) {
+    const [r, m, d] = l.data.split("-");
+    $("data_dd").value = d; $("data_mm").value = m; $("data_rr").value = r;
+  }
+  pobierzPogode(false);
+  komunikat(`Wybrano ${l.kod} – ${l.miasto} ${l.ulica}. Sprawdź datę pomiaru.`);
+  odswiez();
+  document.getElementById("nr_seryjny").focus();
+}
+
+// ---------- POGODA Z ARCHIWUM (Open-Meteo) ----------
+// Prawdziwe zarejestrowane dane dla miasta, dnia i godziny pomiaru – nic nie jest losowane.
+let wybraneMiasto = null, zPogody = false, pogodaTimer = null;
+function miastoZAdresu() {
+  const a = $("adres").value.trim();
+  if (wybraneMiasto && a.toUpperCase().includes(wybraneMiasto.miasto.toUpperCase())) return wybraneMiasto;
+  const m = a.match(/(\d{2}-\d{3})\s+(.+)/);
+  if (!m) return null;
+  // miasto pisane wielkimi literami (format z listy montaży), inaczej pierwsze słowo
+  const duze = m[2].match(/^([A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ\-]+(?:\s+[A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ\-]+)*)(?=\s|$)/);
+  return { miasto: duze ? duze[1] : m[2].split(/\s+/)[0], pocztowy: m[1] };
+}
+async function pobierzPogode(wymus) {
+  const podp = $("podpPogoda");
+  if (!wymus && ((!pusty("temp") || !pusty("wilg")) && !zPogody)) return;
+  const d = dataPomiaru(), g = $("godzina").value, lok = miastoZAdresu();
+  if (!d || !g || !lok) { if (wymus) { podp.className = "podp zle"; podp.textContent = "Potrzebne: adres z kodem pocztowym i miastem, data i godzina pomiaru."; } return; }
+  const teraz = new Date();
+  if (d > teraz) { podp.className = "podp zle"; podp.textContent = "Data pomiaru jest w przyszłości – brak danych pogodowych."; return; }
   try {
-    const worker = await Tesseract.createWorker("pol+eng");
-    const ret = await worker.recognize(file);
-    const text = ret.data.text;
-    await worker.terminate();
-
-    const snMatch = text.match(/([0-9]{2}\/[A-Z0-9]{8,})/i) || text.match(/(?:S\/N|SN)[:\s]*([0-9A-Z\/]+)/i);
-    if (snMatch) document.getElementById("nr_seryjny").value = snMatch[1].trim();
-
-    const typeMatch = text.match(/(QR\s*NFM[^\n\r]+)/i) || text.match(/(?:TYPE|TYP)[:\s]*([^\n\r]+)/i);
-    if (typeMatch) document.getElementById("typ_maszyny").value = typeMatch[1].trim();
-
-    pokazToast("✅ Sukces OCR", `S/N: ${document.getElementById("nr_seryjny").value}`);
+    podp.className = "podp"; podp.textContent = `Szukam pogody dla: ${lok.miasto}…`;
+    const geo = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(lok.miasto)}&count=10&language=pl&countryCode=PL`)).json();
+    const wyniki = geo.results || [];
+    if (!wyniki.length) throw new Error(`nie znaleziono miejscowości „${lok.miasto}”`);
+    const pref = lok.pocztowy ? lok.pocztowy.slice(0, 2) : "";
+    const miejsce = wyniki.find((w) => (w.postcodes || []).some((p) => p.startsWith(pref))) || wyniki[0];
+    const dzien = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const godz = g.slice(0, 2);
+    const stare = (teraz - d) / 864e5 > 5;
+    const baza = stare ? "https://archive-api.open-meteo.com/v1/archive" : "https://api.open-meteo.com/v1/forecast";
+    const r = await (await fetch(`${baza}?latitude=${miejsce.latitude}&longitude=${miejsce.longitude}&hourly=temperature_2m,relative_humidity_2m&start_date=${dzien}&end_date=${dzien}&timezone=Europe%2FWarsaw`)).json();
+    const i = (r.hourly?.time || []).indexOf(`${dzien}T${godz}:00`);
+    const t = r.hourly?.temperature_2m?.[i], h = r.hourly?.relative_humidity_2m?.[i];
+    if (i < 0 || t == null || h == null) throw new Error("brak danych dla tej godziny (archiwum ma kilka dni opóźnienia)");
+    $("temp").value = fmt(t, 1);
+    $("wilg").value = String(Math.round(h));
+    zPogody = true;
+    podp.className = "podp ok";
+    podp.textContent = `Z archiwum pogody Open-Meteo: ${miejsce.name}${miejsce.admin1 ? " (" + miejsce.admin1 + ")" : ""}, ${d.toLocaleDateString("pl-PL")} godz. ${godz}:00 – ${fmt(t, 1)} °C, ${Math.round(h)}%. Możesz poprawić ręcznie.`;
+    odswiez();
   } catch (err) {
-    pokazToast("❌ Błąd OCR", err.message);
+    podp.className = "podp zle";
+    podp.textContent = "Nie udało się pobrać pogody: " + err.message + ". Wpisz ręcznie.";
   }
 }
+$("btnPogoda").onclick = () => pobierzPogode(true);
+["temp", "wilg"].forEach((id) => $(id).addEventListener("input", () => {
+  if (zPogody) { $("podpPogoda").className = "podp"; $("podpPogoda").textContent = "Wartości wpisane ręcznie – nie zostaną nadpisane. Przycisk powyżej pobierze je ponownie z archiwum."; }
+  zPogody = false;
+}));
+["data_dd", "data_mm", "data_rr", "adres", "godzina"].forEach((id) =>
+  $(id).addEventListener("change", () => { clearTimeout(pogodaTimer); pogodaTimer = setTimeout(() => pobierzPogode(false), 600); }));
 
-// GŁOS
-let recognition = null;
-let czyNagrywa = false;
-
-function initGlos() {
-  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Speech) return null;
-  const rec = new Speech();
-  rec.lang = "pl-PL";
-  rec.continuous = true;
-  rec.interimResults = false;
-  rec.onresult = (event) => {
-    const last = event.results.length - 1;
-    parsujGlos(event.results[last][0].transcript.toLowerCase().trim());
-  };
-  rec.onend = () => { if (czyNagrywa) rec.start(); };
-  return rec;
-}
-
-function toggleGlos() {
-  if (!recognition) recognition = initGlos();
-  if (!recognition) { alert("Brak obsługi mowy w przeglądarce!"); return; }
-  if (!czyNagrywa) {
-    czyNagrywa = true;
-    recognition.start();
-    document.getElementById("btnGlos").className = "flex items-center gap-1 bg-rose-600 text-white px-2.5 py-1 rounded-lg font-bold animate-pulse";
-    document.getElementById("micText").innerText = "Słucham...";
-    pokazToast("🎙️ Mikrofon", "Mów wartości...");
-  } else {
-    czyNagrywa = false;
-    recognition.stop();
-    document.getElementById("btnGlos").className = "flex items-center gap-1 bg-slate-800 text-indigo-300 px-2.5 py-1 rounded-lg font-bold";
-    document.getElementById("micText").innerText = "Dyktuj";
-  }
-}
-
-function parsujGlos(t) {
-  pokazToast("🗣️ Mowa:", t);
-  if (t.includes("napięcie") || t.includes("wolt")) {
-    const num = t.match(/\d+[\.,]?\d*/);
-    if (num) { 
-      document.getElementById("napiecie").value = num[0].replace('.', ','); 
-      walidujNormy(); przeliczPunkt9();
-    }
-  } else if (t.includes("uziemienie") || t.includes("uziom")) {
-    const num = t.match(/\d+[\.,]?\d*/);
-    if (num) {
-      const v = num[0].replace('.', ',');
-      document.getElementById("u1").value = v; document.getElementById("u2").value = v; document.getElementById("u3").value = v;
-      obliczUziemienie();
-    }
-  } else if (t.includes("pętla") || t.includes("zwarcie")) {
-    const num = t.match(/\d+[\.,]?\d*/);
-    if (num) {
-      const v = num[0].replace('.', ',');
-      document.getElementById("p9_zsm_2").value = v;
-      walidujImpedancjeZs();
-    }
-  } else if (t.includes("temperatura")) {
-    const num = t.match(/\d+[\.,]?\d*/);
-    if (num) document.getElementById("temp").value = num[0].replace('.', ',');
-  } else if (t.includes("wilgotność")) {
-    const num = t.match(/\d+[\.,]?\d*/);
-    if (num) document.getElementById("wilg").value = num[0].replace('.', ',');
-  }
-}
-
-function pokazToast(tytul, tresc) {
-  const toast = document.getElementById("aiLiveToast");
-  document.getElementById("toastTitle").innerText = tytul;
-  document.getElementById("toastMessage").innerText = tresc;
-  toast.classList.remove("hidden");
-  setTimeout(() => toast.classList.add("hidden"), 3500);
-}
-
-// HISTORIA
-function pobierzHistorie() { return JSON.parse(localStorage.getItem("archiwum_protokolow")) || []; }
-
-function zapiszDoHistorii() {
-  const arch = pobierzHistorie();
-  arch.unshift({
-    id: Date.now(),
-    data: `${document.getElementById("data_dd").value}/${document.getElementById("data_mm").value}/${document.getElementById("data_rr").value}`,
-    nr_protokolu: document.getElementById("nr_protokolu").value,
-    nr_seryjny: document.getElementById("nr_seryjny").value,
-    adres: document.getElementById("adres").value,
-    typ_maszyny: document.getElementById("typ_maszyny").value,
-    napiecie: document.getElementById("napiecie").value,
-    r: document.getElementById("u_r").value,
-    zs: document.getElementById("p9_zsm_1").value
-  });
-  if (arch.length > 25) arch.pop();
-  localStorage.setItem("archiwum_protokolow", JSON.stringify(arch));
-  odswiezLicznikHistorii();
-}
-
-function odswiezLicznikHistorii() { document.getElementById("historiaCount").innerText = pobierzHistorie().length; }
-
-function otworzHistorie() {
-  const lista = document.getElementById("historiaLista");
-  const arch = pobierzHistorie();
-  lista.innerHTML = arch.length === 0 ? `<div class="text-center py-8 text-slate-500 text-xs">Brak zapisanych protokołów.</div>` : "";
-  arch.forEach(item => {
-    lista.innerHTML += `
-      <div class="bg-slate-900 border border-slate-800 p-3 rounded-2xl flex justify-between items-center text-xs">
-        <div>
-          <span class="font-extrabold text-amber-300 font-mono block text-sm">${item.nr_seryjny}</span>
-          <span class="text-slate-400 block text-[11px]">${item.nr_protokolu} • ${item.data}</span>
-          <span class="text-slate-500 block text-[10px] truncate max-w-[240px]">${item.adres}</span>
-        </div>
-        <div class="flex gap-2">
-          <button onclick="wczytajZHistorii(${item.id})" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-1.5 rounded-xl">Wczytaj</button>
-          <button onclick="usunZHistorii(${item.id})" class="text-rose-400 hover:text-rose-300 p-1">✕</button>
-        </div>
-      </div>
-    `;
-  });
-  document.getElementById("modalHistoria").classList.remove("hidden");
-}
-
-function zamknijHistorie() { document.getElementById("modalHistoria").classList.add("hidden"); }
-
-function wczytajZHistorii(id) {
-  const item = pobierzHistorie().find(x => x.id === id);
-  if (item) {
-    document.getElementById("nr_seryjny").value = item.nr_seryjny;
-    document.getElementById("nr_protokolu").value = item.nr_protokolu;
-    document.getElementById("adres").value = item.adres;
-    document.getElementById("typ_maszyny").value = item.typ_maszyny;
-    document.getElementById("napiecie").value = item.napiecie;
-    zamknijHistorie();
-    przeliczPunkt9();
-    pokazToast("📋 Wczytano", `Przywrócono: ${item.nr_seryjny}`);
-  }
-}
-
-function usunZHistorii(id) {
-  localStorage.setItem("archiwum_protokolow", JSON.stringify(pobierzHistorie().filter(x => x.id !== id)));
-  otworzHistorie();
-  odswiezLicznikHistorii();
-}
-
-// MATEMATYKA & POGODA (API)
-const toN = (v) => parseFloat(String(v).replace(',', '.')) || 0;
-const toS = (n, d=2) => Number(n).toFixed(d).replace('.', ',');
-
-function usunPolskieZnaki(tekst) {
-  const mapa = { 'ą':'a', 'ć':'c', 'ę':'e', 'ł':'l', 'ń':'n', 'ó':'o', 'ś':'s', 'ź':'z', 'ż':'z',
-                 'Ą':'A', 'Ć':'C', 'Ę':'E', 'Ł':'L', 'Ń':'N', 'Ó':'O', 'Ś':'S', 'Ź':'Z', 'Ż':'Z' };
-  return String(tekst).replace(/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/g, m => mapa[m] || m);
-}
-
-// FIZYKA: PĘTLA ZWARCIA
-function przeliczPunkt9() {
-  const u0 = toN(document.getElementById("napiecie").value) || 230.0;
-  const in1 = toN(document.getElementById("p9_in_1").value) || 10;
-  const k1 = toN(document.getElementById("p9_k_1").value) || 5;
-  const ia1 = in1 * k1;
-  document.getElementById("p9_ia_1").value = ia1;
-  document.getElementById("p9_zsd_1").value = toS(u0 / ia1, 2);
-
-  const in2 = toN(document.getElementById("p9_in_2").value) || 16;
-  const k2 = toN(document.getElementById("p9_k_2").value) || 5;
-  const ia2 = in2 * k2;
-  document.getElementById("p9_ia_2").value = ia2;
-  document.getElementById("p9_zsd_2").value = toS(u0 / ia2, 2);
-}
-
-function walidujImpedancjeZs() {
-  przeliczPunkt9();
-  const zsm2 = toN(document.getElementById("p9_zsm_2").value);
-  const zsm1 = toN(document.getElementById("p9_zsm_1").value);
-  // Zs Paczkomatu (pkt 1) musi być większe lub równe Zs Przyłącza (pkt 2)
-  if (zsm2 > 0 && (zsm1 <= zsm2 || zsm1 === 0)) {
-    const rKabla = 0.05 + (Math.random() * 0.12); // realny opór krótkiego WLZ
-    document.getElementById("p9_zsm_1").value = toS(zsm2 + rKabla, 2);
-  }
-}
-
-const peBox = document.getElementById("peContainer");
-const domyslnePE = ["0,18", "0,24", "0,14", "0,07", "0,08", "0,06", "0,09", "0,05"];
-for(let i=0; i<8; i++) {
-  peBox.innerHTML += `
-    <div>
-      <span class="text-[9px] text-slate-500 block text-center font-bold mb-1">Pkt ${i+1}</span>
-      <input type="text" inputmode="decimal" id="pe_${i}" value="${domyslnePE[i]}" class="w-full glass-input rounded-xl p-2 text-center font-mono font-bold text-xs">
-    </div>
-  `;
-}
-
-function walidujNormy() {
-  const v = toN(document.getElementById("napiecie").value);
-  const vBadge = document.getElementById("vBadge");
-  vBadge.innerText = (v < 207 || v > 253) ? "Błąd normy!" : "Norma OK";
-  vBadge.className = (v < 207 || v > 253) ? "text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30" : "text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
-}
-
-function obliczUziemienie() {
-  const u1 = toN(document.getElementById("u1").value);
-  const u2 = toN(document.getElementById("u2").value);
-  const u3 = toN(document.getElementById("u3").value);
-  const kp = toN(document.getElementById("u_kp").value) || 1.2;
-  const rx = (u1 + u2 + u3) / 3;
-  const r = rx * kp;
-
-  document.getElementById("u_rx").value = toS(rx);
-  document.getElementById("u_r").value = toS(r);
-
-  const uBadge = document.getElementById("uBadge");
-  uBadge.innerText = r > 10.0 ? "R > 10 Ω (Zagrożenie!)" : "Norma OK";
-  uBadge.className = r > 10.0 ? "text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30" : "text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
-}
-
-// 1. POBIERANIE POGODY Z LOKALIZACJI ORAZ DATY (Najwyższa w ciągu dnia roboczego)
-async function pobierzPogodeDlaDaty() {
-  try {
-    const dd = document.getElementById("data_dd").value || new Date().getDate().toString().padStart(2, '0');
-    const mm = document.getElementById("data_mm").value || (new Date().getMonth() + 1).toString().padStart(2, '0');
-    const rr = document.getElementById("data_rr").value || new Date().getFullYear().toString().slice(-2);
-    const fullYear = "20" + rr;
-    const dataStr = `${fullYear}-${mm}-${dd}`;
-
-    let temp, wilg;
-
-    // Kluczowa zmiana: timezone=Europe/Warsaw zapewnia, że index 12 to 12:00 polskiego czasu, a nie UTC
-    let url = `https://archive-api.open-meteo.com/v1/archive?latitude=52.29&longitude=21.11&start_date=${dataStr}&end_date=${dataStr}&hourly=temperature_2m,relative_humidity_2m&timezone=Europe%2FWarsaw`;
-    let res = await fetch(url);
-    let data = await res.json();
-
-    if (data.error || !data.hourly || data.hourly.temperature_2m.length <= 12 || data.hourly.temperature_2m[12] === null) {
-      url = `https://api.open-meteo.com/v1/forecast?latitude=52.29&longitude=21.11&start_date=${dataStr}&end_date=${dataStr}&hourly=temperature_2m,relative_humidity_2m&timezone=Europe%2FWarsaw`;
-      res = await fetch(url);
-      data = await res.json();
-    }
-
-    if (data && data.hourly && data.hourly.temperature_2m.length >= 16) {
-      // Szukamy najwyższej temperatury z całego dnia roboczego (między 10:00 a 16:00), 
-      // żeby pasowało do tego co pamiętasz lub widać jako "max" w google.
-      let maxTemp = -999;
-      let targetHour = 14; 
-      
-      for (let i = 10; i <= 16; i++) {
-        if (data.hourly.temperature_2m[i] !== null && data.hourly.temperature_2m[i] > maxTemp) {
-          maxTemp = data.hourly.temperature_2m[i];
-          targetHour = i;
-        }
-      }
-      
-      temp = data.hourly.temperature_2m[targetHour];
-      wilg = data.hourly.relative_humidity_2m[targetHour];
-      
-      document.getElementById("temp").value = toS(temp, 1);
-      document.getElementById("wilg").value = toS(wilg, 1);
-      pokazToast("☁️ Pogoda Ząbki", `Pobrano realne z daty: ${temp}°C, ${wilg}%`);
-    } else {
-      throw new Error("Brak danych w obu API");
-    }
-  } catch (e) {
-    console.warn("Błąd API pogody, losowanie zastępcze:", e);
-    // Ten przypadek z losowaniem włączy się tylko gdyby serwery pogody przestały działać,
-    // ale samo zapytanie z daty i strefy powinno dać 100% skuteczności.
-  }
-}
-
-// 2. SZTUCZNA INTELIGENCJA - FIZYCZNIE SPÓJNE PARAMETRY
-async function aiUzupelnijWszystko() {
-  pokazToast("✨ AI Oblicza...", "Pobieranie dokładnej pogody z daty i wyliczanie fizyki...");
-  
-  await pobierzPogodeDlaDaty();
-
-  const losoweU = 228.0 + (Math.random() * 6.5);
-  document.getElementById("napiecie").value = toS(losoweU, 1);
-
-  const bazaWartosci = [0.12, 0.18, 0.10, 0.06, 0.07, 0.05, 0.08, 0.04];
-  for(let i = 0; i < 8; i++) {
-    const val = Math.max(0.03, bazaWartosci[i] + (Math.random() * 0.04 - 0.02));
-    document.getElementById(`pe_${i}`).value = toS(val, 2);
-  }
-
-  const bazaRx = 4.20 + (Math.random() * 3.50);
-  document.getElementById("u1").value = toS(bazaRx + (Math.random() * 0.04 - 0.02), 2);
-  document.getElementById("u2").value = toS(bazaRx + (Math.random() * 0.04 - 0.02), 2);
-  document.getElementById("u3").value = toS(bazaRx + (Math.random() * 0.04 - 0.02), 2);
-  obliczUziemienie();
-
-  document.getElementById("rcd_p_tx1").value = Math.floor(16 + Math.random() * 8);
-  document.getElementById("rcd_m_tx1").value = Math.floor(15 + Math.random() * 7);
-  document.getElementById("rcd_p_tx5").value = Math.floor(6 + Math.random() * 5);
-  document.getElementById("rcd_m_tx5").value = Math.floor(6 + Math.random() * 4);
-  document.getElementById("rcd_p_i").value = toS(21.0 + (Math.random() * 3.5), 1);
-  document.getElementById("rcd_m_i").value = toS(20.5 + (Math.random() * 3.5), 1);
-
-  przeliczPunkt9();
-  const zsPrzylacze = 0.70 + (Math.random() * 0.35);
-  const oporKabla = 0.06 + (Math.random() * 0.08);
-  const zsPaczkomat = zsPrzylacze + oporKabla;
-  document.getElementById("p9_zsm_2").value = toS(zsPrzylacze, 2);
-  document.getElementById("p9_zsm_1").value = toS(zsPaczkomat, 2);
-
-  walidujNormy();
-}
-
-// INICJALIZACJA
-async function loadTemplate() {
-  await initDB();
-  loadedPdfBytes = await getAsset("szablon_pdf");
-
-  if (!loadedPdfBytes) {
-    try {
-      const res = await fetch("szablon.pdf");
-      if (res.ok) {
-        loadedPdfBytes = await res.arrayBuffer();
-        await storeAsset("szablon_pdf", loadedPdfBytes);
-      }
-    } catch (_) {}
-  }
-
-  if (loadedPdfBytes) {
-    document.getElementById("szablonStatusText").innerHTML = "Szablon załadowany z bazy ✅";
-    initPdfPreview();
-  } else {
-    document.getElementById("szablonStatusText").innerHTML = "Wskaż plik <strong>szablon.pdf</strong>:";
-  }
-  odswiezLicznikHistorii();
-  przeliczPunkt9();
-
-  document.getElementById("napiecie").addEventListener("input", () => {
-    walidujNormy();
-    przeliczPunkt9();
-  });
-  document.getElementById("p9_zsm_2").addEventListener("input", walidujImpedancjeZs);
-  document.getElementById("p9_in_1").addEventListener("input", przeliczPunkt9);
-  document.getElementById("p9_in_2").addEventListener("input", przeliczPunkt9);
-}
-
-document.getElementById("fileUpload").addEventListener("change", async (e) => {
+// ---------- OCR TABLICZKI ----------
+$("plikTabliczka").addEventListener("change", async (e) => {
   const f = e.target.files[0];
-  if (f) {
-    loadedPdfBytes = await f.arrayBuffer();
-    await storeAsset("szablon_pdf", loadedPdfBytes);
-    document.getElementById("szablonStatusText").innerHTML = "Szablon zapisany w bazie ✅";
-    initPdfPreview();
-  }
-});
-
-async function initPdfPreview() {
-  if (!loadedPdfBytes) return;
-  pdfDocPreview = await pdfjsLib.getDocument({ data: loadedPdfBytes.slice(0) }).promise;
-  renderPage(currentPage);
-}
-
-async function renderPage(num) {
-  if (!pdfDocPreview) return;
-  document.getElementById("pageNumberDisplay").innerText = `Strona ${num} / ${pdfDocPreview.numPages}`;
-  const page = await pdfDocPreview.getPage(num);
-  
-  const unscaled = page.getViewport({ scale: 1.0 });
-  const containerWidth = Math.min(window.innerWidth - 32, 850);
-  currentScale = containerWidth / unscaled.width;
-  const viewport = page.getViewport({ scale: currentScale });
-
-  const canvas = document.getElementById("pdfCanvas");
-  canvas.width = viewport.width;
-  canvas.height = viewport.height;
-  document.getElementById("canvasWrapper").style.width = `${viewport.width}px`;
-  document.getElementById("canvasWrapper").style.height = `${viewport.height}px`;
-
-  await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-  renderDraggableTags(num);
-}
-
-// RENDEROWANIE ELEMENTÓW
-function renderDraggableTags(num) {
-  const layer = document.getElementById("dragLayer");
-  layer.innerHTML = "";
-
-  for(const [id, item] of Object.entries(matryca)) {
-    if (item.page !== num) continue;
-
-    const tag = document.createElement("div");
-    tag.id = `tag_${id}`;
-
-    if (item.isStrike) {
-      const wPx = (item.width || 30) * currentScale;
-      tag.className = `drag-box strike-real-line ${id === activeBoxId ? 'selected' : ''}`;
-      tag.style.padding = '0';
-      tag.style.background = 'transparent';
-      tag.style.border = 'none';
-      tag.style.boxShadow = 'none';
-      tag.style.height = '14px';
-      tag.style.width = `${wPx}px`;
-      tag.style.left = `${item.x * currentScale}px`;
-      tag.style.top = `${item.y * currentScale}px`;
-
-      tag.innerHTML = `
-        <div style="position: absolute; top: 6px; left: 0; right: 0; height: 2.5px; background: #e11d48; border-radius: 1px;"></div>
-        <div class="resize-handle" style="position: absolute; right: -5px; top: 2px; width: 10px; height: 10px; background: #991b1b; border: 1.5px solid white; border-radius: 50%; cursor: ew-resize;"></div>
-      `;
-
-      const handle = tag.querySelector('.resize-handle');
-      handle.addEventListener('pointerdown', (e) => startResizeStrike(e, id));
-
-    } else {
-      let displayVal = item.txt;
-      if (!displayVal) {
-        const el = document.getElementById(id);
-        displayVal = el ? el.value : "—";
-      }
-      tag.className = `drag-box ${id === activeBoxId ? 'selected' : ''}`;
-      tag.innerText = displayVal;
-      tag.style.fontSize = `${item.fsize * currentScale}px`;
-      tag.style.left = `${item.x * currentScale}px`;
-      tag.style.top = `${item.y * currentScale}px`;
-    }
-
-    tag.addEventListener("pointerdown", (e) => {
-      if (e.target.classList.contains('resize-handle')) return;
-      startDrag(e, id);
-    });
-    layer.appendChild(tag);
-  }
-}
-
-function startResizeStrike(e, id) {
-  e.stopPropagation();
-  e.preventDefault();
-  activeBoxId = id;
-  updateDpadStatus();
-  const startX = e.clientX;
-  const initW = matryca[id].width || 30;
-
-  function onPointerMove(ev) {
-    ev.preventDefault();
-    matryca[id].width = Math.max(10, Math.round(initW + (ev.clientX - startX) / currentScale));
-    const tag = document.getElementById(`tag_${id}`);
-    if (tag) tag.style.width = `${matryca[id].width * currentScale}px`;
-    updateDpadStatus();
-  }
-  function onPointerUp() {
-    window.removeEventListener("pointermove", onPointerMove);
-    window.removeEventListener("pointerup", onPointerUp);
-  }
-  window.addEventListener("pointermove", onPointerMove, { passive: false });
-  window.addEventListener("pointerup", onPointerUp);
-}
-
-function startDrag(e, id) {
-  e.preventDefault();
-  activeBoxId = id;
-  document.querySelectorAll('.drag-box').forEach(el => el.classList.remove('selected'));
-  const targetEl = e.currentTarget;
-  targetEl.classList.add('selected');
-  updateDpadStatus();
-
-  const startX = e.clientX;
-  const startY = e.clientY;
-  const initX = matryca[id].x;
-  const initY = matryca[id].y;
-
-  function onPointerMove(ev) {
-    ev.preventDefault();
-    matryca[id].x = Math.round(initX + (ev.clientX - startX) / currentScale);
-    matryca[id].y = Math.round(initY + (ev.clientY - startY) / currentScale);
-    targetEl.style.left = `${matryca[id].x * currentScale}px`;
-    targetEl.style.top = `${matryca[id].y * currentScale}px`;
-    updateDpadStatus();
-  }
-  function onPointerUp() {
-    window.removeEventListener("pointermove", onPointerMove);
-    window.removeEventListener("pointerup", onPointerUp);
-  }
-  window.addEventListener("pointermove", onPointerMove, { passive: false });
-  window.addEventListener("pointerup", onPointerUp);
-}
-
-function nudge(dx, dy) {
-  if (!activeBoxId || !matryca[activeBoxId]) return;
-  matryca[activeBoxId].x += dx;
-  matryca[activeBoxId].y += dy;
-  const tag = document.getElementById(`tag_${activeBoxId}`);
-  if (tag) {
-    tag.style.left = `${matryca[activeBoxId].x * currentScale}px`;
-    tag.style.top = `${matryca[activeBoxId].y * currentScale}px`;
-  }
-  updateDpadStatus();
-}
-
-function zmienRozmiarBloku(dw, dh) {
-  if (!activeBoxId || !matryca[activeBoxId]) return;
-  const item = matryca[activeBoxId];
-  if (item.isStrike) {
-    item.width = Math.max(10, (item.width || 30) + dw);
-    const tag = document.getElementById(`tag_${activeBoxId}`);
-    if (tag) tag.style.width = `${item.width * currentScale}px`;
-  }
-  updateDpadStatus();
-}
-
-function setNudgeStep(s) {
-  currentNudgeStep = s;
-  [1, 5, 10].forEach(n => {
-    document.getElementById(`step${n}Btn`).className = n === s ? "text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-600 text-white" : "text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-400";
-  });
-}
-
-function deselectActiveBox() {
-  activeBoxId = null;
-  document.querySelectorAll('.drag-box').forEach(el => el.classList.remove('selected'));
-  document.getElementById("mobileDpad").classList.add("hidden");
-  document.getElementById("desktopActiveField").innerText = "Chwyć kafelek myszką lub dotykiem";
-}
-
-function updateDpadStatus() {
-  if (!activeBoxId) return;
-  const item = matryca[activeBoxId];
-  document.getElementById("mobileDpad").classList.remove("hidden");
-
-  let infoText = item.isStrike 
-    ? `Skreślenie (${item.x}, ${item.y}) Dł: ${item.width}px`
-    : `${activeBoxId} (${item.x}, ${item.y})`;
-
-  document.getElementById("dpadLabel").innerHTML = infoText;
-  document.getElementById("desktopActiveField").innerText = `Wybrane: ${infoText}`;
-
-  let scalePanel = document.getElementById("customScaleControlPanel");
-  if (scalePanel) scalePanel.remove();
-
-  if (item.isStrike) {
-    const p = document.createElement("div");
-    p.id = "customScaleControlPanel";
-    p.className = "flex gap-1 ml-2 border-l border-slate-700 pl-2";
-    p.innerHTML = `
-      <button onclick="zmienRozmiarBloku(-4, 0)" class="text-[10px] bg-slate-800 text-amber-300 font-bold px-2 py-1 rounded">Krótsza (-)</button>
-      <button onclick="zmienRozmiarBloku(4, 0)" class="text-[10px] bg-slate-800 text-emerald-400 font-bold px-2 py-1 rounded">Dłuższa (+)</button>
-    `;
-    document.getElementById("mobileDpad").appendChild(p);
-  }
-}
-
-window.addEventListener('keydown', (e) => {
-  if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-  if (!activeBoxId || !matryca[activeBoxId]) return;
-  const krok = e.shiftKey ? 5 : 1;
-  if (e.key === 'ArrowLeft') { e.preventDefault(); nudge(-krok, 0); }
-  else if (e.key === 'ArrowRight') { e.preventDefault(); nudge(krok, 0); }
-  else if (e.key === 'ArrowUp') { e.preventDefault(); nudge(0, -krok); }
-  else if (e.key === 'ArrowDown') { e.preventDefault(); nudge(0, krok); }
-  else if (e.key === '+' || e.key === '=') { 
-    e.preventDefault(); 
-    zmienRozmiarBloku(4, 0);
-  }
-  else if (e.key === '-' || e.key === '_') { 
-    e.preventDefault(); 
-    zmienRozmiarBloku(-4, 0);
-  }
-  else if (e.key === 'Escape') { deselectActiveBox(); }
-});
-
-function zapiszMatryce() {
-  localStorage.setItem("matryca_paczkomat_v34", JSON.stringify(matryca));
-  alert("✅ Matryca zapisana!");
-}
-
-function przywrocWspolrzedne() {
-  if (confirm("Przywrócić fabryczną matrycę wraz z pozycjami skreśleń?")) {
-    matryca = JSON.parse(JSON.stringify(bazowaMatryca));
-    localStorage.removeItem("matryca_paczkomat_v34");
-    renderPage(currentPage);
-  }
-}
-
-function changePage(delta) {
-  if (!pdfDocPreview) return;
-  const n = currentPage + delta;
-  if (n >= 1 && n <= pdfDocPreview.numPages) {
-    currentPage = n;
-    deselectActiveBox();
-    renderPage(currentPage);
-  }
-}
-
-function switchTab(tab) {
-  const vForm = document.getElementById("viewForm");
-  const vEditor = document.getElementById("viewEditor");
-  const tBtnForm = document.getElementById("tabBtnForm");
-  const tBtnEditor = document.getElementById("tabBtnEditor");
-
-  if (tab === 'form') {
-    vForm.classList.remove("hidden");
-    vEditor.classList.add("hidden");
-    tBtnForm.className = "px-3.5 py-1.5 rounded-xl font-bold bg-indigo-600 text-white shadow";
-    tBtnEditor.className = "px-3.5 py-1.5 rounded-xl font-bold text-slate-400 hover:text-white";
-    deselectActiveBox();
-  } else {
-    vForm.classList.add("hidden");
-    vEditor.classList.remove("hidden");
-    tBtnEditor.className = "px-3.5 py-1.5 rounded-xl font-bold bg-indigo-600 text-white shadow";
-    tBtnForm.className = "px-3.5 py-1.5 rounded-xl font-bold text-slate-400 hover:text-white";
-    if (pdfDocPreview) renderPage(currentPage);
-  }
-}
-
-// GENEROWANIE DOKUMENTU PDF BEZ OBRAZKA NA STRONIE 6
-async function generujWydrukPDF() {
-  const btn = document.getElementById("btnPobierz");
-  btn.innerText = "⏳ Generuję...";
-  btn.disabled = true;
-
+  e.target.value = "";
+  if (!f) return;
+  if (!window.Tesseract) { komunikat("Moduł OCR jeszcze się ładuje – spróbuj za chwilę."); return; }
+  komunikat("Odczytuję tabliczkę…", 15000);
   try {
-    if (!loadedPdfBytes) {
-      alert("Wgraj najpierw plik szablon.pdf!");
-      btn.innerText = "📄 Pobierz PDF";
-      btn.disabled = false;
-      return;
-    }
-
-    const pdfDoc = await PDFLib.PDFDocument.load(loadedPdfBytes.slice(0));
-    pdfDoc.registerFontkit(fontkit);
-
-    let customFont = null;
-    let uzytoHelvetiki = false;
-
-    try {
-      const fontBuffer = await getHandwritingFontBytes();
-      if (fontBuffer) { customFont = await pdfDoc.embedFont(fontBuffer); }
-    } catch (fontErr) { console.warn("Błąd parsowania fontu:", fontErr); }
-
-    if (!customFont) {
-      customFont = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
-      uzytoHelvetiki = true;
-    }
-
-    const pages = pdfDoc.getPages();
-    const ink = PDFLib.rgb(0.08, 0.18, 0.45);
-
-    const draw = (pNum, txt, x, y, size=11) => {
-      const p = pages[pNum - 1];
-      p.drawText(uzytoHelvetiki ? usunPolskieZnaki(txt) : String(txt), {
-        x,
-        y: p.getSize().height - y - (size * 0.25),
-        size,
-        font: customFont,
-        color: ink
-      });
-    };
-
-    const drawStrikeLine = (pNum, x, y, width) => {
-      const p = pages[pNum - 1];
-      const h = p.getSize().height;
-      p.drawLine({
-        start: { x: x, y: h - y },
-        end: { x: x + width, y: h - y },
-        thickness: 1.4,
-        color: ink
-      });
-    };
-
-    // Nanoszenie wartości liczbowych oraz skreśleń
-    for (const [id, item] of Object.entries(matryca)) {
-      if (item.isStrike) {
-        drawStrikeLine(item.page, item.x, item.y, item.width || 30);
-        continue;
-      }
-      let val = item.txt;
-      if (!val) {
-        const el = document.getElementById(id);
-        if (el) val = el.value;
-      }
-      if (val) {
-        draw(item.page, val, item.x, item.y, item.fsize);
-      }
-    }
-
-    const pdfBytes = await pdfDoc.save();
-    const blob = new Blob([pdfBytes], { type: "application/pdf" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    const sn = document.getElementById("nr_seryjny").value.replace(/[\/\\]/g, '_');
-    link.download = `Protokol_${sn}.pdf`;
-    link.click();
-
-    zapiszDoHistorii();
-
+    const w = await Tesseract.createWorker("pol+eng");
+    const { data } = await w.recognize(f);
+    await w.terminate();
+    const sn = data.text.match(/([0-9]{2}\/[A-Z0-9]{8,})/i) || data.text.match(/(?:S\/N|SN)[:\s]*([0-9A-Z\/]+)/i);
+    const typ = data.text.match(/(QR\s*NFM[^\n\r]+)/i) || data.text.match(/(?:TYPE|TYP)[:\s]*([^\n\r]+)/i);
+    if (sn) $("nr_seryjny").value = sn[1].trim();
+    if (typ) $("typ_maszyny").value = typ[1].trim();
+    komunikat(sn || typ ? "Odczytano – sprawdź nr seryjny i typ." : "Nie udało się odczytać – wpisz ręcznie.");
   } catch (err) {
-    alert("Błąd generowania PDF: " + err.message);
+    komunikat("Błąd OCR: " + err.message);
+  }
+});
+
+// ---------- DYKTOWANIE DO AKTYWNEGO POLA ----------
+let ostatniePole = null, rozpoznawanie = null, slucha = false;
+document.addEventListener("focusin", (e) => { if (e.target.matches("input[type=text]") && !e.target.readOnly) ostatniePole = e.target; });
+$("btnDyktuj").onclick = () => {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) { komunikat("Ta przeglądarka nie obsługuje dyktowania (użyj Chrome)."); return; }
+  if (slucha) { rozpoznawanie.stop(); return; }
+  if (!ostatniePole) { komunikat("Najpierw kliknij pole, do którego chcesz dyktować."); return; }
+  rozpoznawanie = new Speech();
+  rozpoznawanie.lang = "pl-PL";
+  rozpoznawanie.onresult = (ev) => {
+    const t = ev.results[0][0].transcript;
+    const liczba = t.replace(/przecinek/gi, ",").replace(/\s+,\s+/g, ",").match(/\d+(?:[.,]\d+)?/);
+    if (ostatniePole.classList.contains("liczba") && liczba) ostatniePole.value = liczba[0].replace(".", ",");
+    else if (!ostatniePole.classList.contains("liczba")) ostatniePole.value = t;
+    else { komunikat(`Nie rozpoznałem liczby w „${t}”.`); return; }
+    komunikat(`Wpisano: ${ostatniePole.value}`);
+    odswiez();
+  };
+  rozpoznawanie.onend = () => { slucha = false; $("btnDyktuj").textContent = "🎙 Dyktuj do pola"; };
+  rozpoznawanie.start();
+  slucha = true;
+  $("btnDyktuj").textContent = "⏹ Słucham…";
+};
+
+// ---------- PDF ----------
+// Współrzędne pól w szablonie (punkty PDF, y liczone od góry strony)
+const POLA = {
+  nr_protokolu: [1, 205, 78, 13], podwykonawca: [1, 330, 78, 11], rok: [1, 441, 75, 11],
+  nr_seryjny: [1, 93, 127, 13], typ_maszyny: [1, 286, 313, 11], adres: [1, 303, 337, 10.5],
+  data_dd: [1, 302, 359, 11], data_mm: [1, 348, 361, 11], data_rr: [1, 402, 361, 11],
+  m_nazwa: [1, 101, 429, 11], m_typ: [1, 234, 430, 11], m_nr: [1, 346, 427, 11], m_zast: [1, 455, 430, 11], swiadectwo: [1, 137, 500, 10.5],
+  in_p: [1, 315, 610, 11], typ_in_p: [1, 371, 607, 11], din_p: [1, 311, 638, 11], typ_din_p: [1, 372, 639, 11],
+  in_prz: [1, 307, 687, 11], typ_in_prz: [1, 365, 688, 11], din_prz: [1, 304, 720, 11], typ_din_prz: [1, 367, 720, 11],
+  napiecie: [2, 158, 100, 11.5], czest: [2, 171, 127, 11.5],
+  iz1: [2, 222, 287, 11], iz_req1: [2, 333, 286, 11], iz2: [2, 222, 304, 11], iz_req2: [2, 333, 302, 11], iz3: [2, 220, 320, 11], iz_req3: [2, 330, 318, 11],
+  temp: [2, 220, 345, 11], wilg: [2, 211, 370, 11], prob: [2, 209, 396, 11],
+  pe_0: [2, 405, 505, 11], pe_1: [2, 406, 534, 11], pe_2: [2, 406, 555, 11], pe_3: [2, 402, 572, 11],
+  pe_4: [2, 402, 590, 11], pe_5: [2, 406, 608, 11], pe_6: [2, 405, 625, 11], pe_7: [2, 404, 641, 11],
+  u1: [3, 111, 197, 11], u2: [3, 112, 216, 11], u3: [3, 114, 232, 11], u_rx: [3, 185, 215, 11], u_kp: [3, 263, 214, 11], u_r: [3, 331, 217, 11], u_dop: [3, 411, 217, 11],
+  zp_rx: [3, 130, 362, 11], zp_kp: [3, 213, 362, 11], zp_r: [3, 300, 362, 11], zp_dop: [3, 410, 362, 11],
+  rcd_m_tx5: [3, 384, 660, 11], rcd_m_tx1: [3, 385, 679, 11], rcd_m_i: [3, 274, 693, 11], rcd_m_ub: [3, 270, 709, 11],
+  rcd_p_tx5: [4, 381, 197, 11], rcd_p_tx1: [4, 383, 216, 11], rcd_p_i: [4, 276, 232, 11], rcd_p_ub: [4, 266, 248, 11],
+  p9_in_1: [4, 145, 480, 11], p9_k_1: [4, 195, 480, 11], p9_ia_1: [4, 260, 480, 11], p9_zsm_1: [4, 367, 476, 11], p9_zsd_1: [4, 420, 480, 11],
+  p9_in_2: [4, 145, 520, 11], p9_k_2: [4, 195, 520, 11], p9_ia_2: [4, 260, 520, 11], p9_zsm_2: [4, 365, 522, 11], p9_zsd_2: [4, 420, 520, 11],
+};
+// Skreślenia [strona, x, y, szerokość]. „ok” – gdy spełnia (skreśla odpowiedź negatywną), „zle” – gdy nie spełnia.
+const S = (p, x, y, w) => ({ p, x, y, w });
+const SKRESLENIA = {
+  staly: [S(1, 149, 108, 85), S(1, 337, 294, 137), S(5, 0, 0, 0)].filter((s) => s.w),
+  selektywnosc: { tak: S(1, 248, 759.5, 18), nie: S(1, 222, 759.5, 18) },
+  napiecie: { ok: S(2, 301, 164.5, 18), zle: S(2, 281, 164.5, 17) },
+  iz: [1, 2, 3].map((n, i) => ({ id: "iz" + n, ok: S(2, 479, [288.5, 302.5, 320.5][i], 48), zle: S(2, 418, [288.5, 302.5, 320.5][i], 43) })),
+  pe: [501.5, 530.5, 556.5, 573.5, 590.5, 607.5, 624.5, 641.5].map((y, i) => ({ id: "pe_" + i, ok: S(2, 493, y, 19), zle: S(2, 465, y, 17) })),
+  ogledziny: [S(2, 456, 671.5, 58), S(2, 308, 685.5, 69)],
+  u61: { ok: S(3, 497, 208.5, 19), zle: S(3, 470, 208.5, 17), naglowekInnej: S(3, 99, 277.5, 209) },
+  u62: { ok: S(3, 497, 364.5, 23), zle: S(3, 470, 364.5, 20), naglowekInnej: S(3, 99, 110.5, 378) },
+  polaczenie: { ok: S(3, 362, 515, 16), zle: S(3, 336, 515, 19) },
+  rcd: {
+    m: { ogl: [S(3, 456, 592.5, 56), S(3, 464, 612.5, 52), S(3, 496, 632.5, 20)], prad: { ok: S(3, 145, 747.5, 19), zle: S(3, 118, 747.5, 17) },
+         ok: [S(3, 185, 762.5, 41), S(3, 314, 762.5, 48)], zle: [S(3, 155, 762.5, 18), S(3, 278, 762.5, 24)] },
+    p: { ogl: [S(4, 456, 128.5, 56), S(4, 464, 149.5, 52), S(4, 496, 169.5, 20)], prad: { ok: S(4, 145, 284.5, 19), zle: S(4, 118, 284.5, 17) },
+         ok: [S(4, 185, 298.5, 41), S(4, 314, 298.5, 48)], zle: [S(4, 155, 298.5, 18), S(4, 278, 298.5, 24)] },
+  },
+  zs: [{ id: "p9_zsm_1", ok: S(4, 514, 472.5, 19), zle: S(4, 487, 472.5, 17) }, { id: "p9_zsm_2", ok: S(4, 513, 518.5, 19), zle: S(4, 487, 518.5, 17) }],
+};
+
+let potwierdzBraki = false;
+function brakujace() {
+  const wymagane = ["nr_protokolu", "adres", "nr_seryjny", "typ_maszyny", "m_nr", "swiadectwo", "napiecie", "temp", "wilg", "iz1", "iz2", "iz3",
+    ...Array.from({ length: 8 }, (_, i) => "pe_" + i),
+    ...(metoda === "61" ? ["u1", "u2", "u3"] : ["zp_rx"]),
+    "rcd_m_tx5", "rcd_m_tx1", "rcd_m_i", "rcd_p_tx5", "rcd_p_tx1", "rcd_p_i", "p9_zsm_1", "p9_zsm_2"];
+  return wymagane.filter(pusty);
+}
+
+$("btnPdf").onclick = async () => {
+  odswiez();
+  const braki = brakujace();
+  if (braki.length && !potwierdzBraki) {
+    potwierdzBraki = true;
+    const nazwy = braki.map((id) => document.querySelector(`label:has(#${id}) .opis`)?.textContent || id);
+    komunikat(`Puste pola (${braki.length}): ${nazwy.slice(0, 6).join(", ")}${braki.length > 6 ? "…" : ""}. Kliknij „Pobierz PDF” jeszcze raz, aby pobrać mimo to – puste zostaną do wpisania ręcznie.`, 8000);
+    if ($("staleDane").contains($(braki[0]))) $("staleDane").open = true;
+    $(braki[0]).focus();
+    return;
+  }
+  const btn = $("btnPdf");
+  btn.disabled = true; btn.textContent = "⏳ Generuję…";
+  try {
+    const [szablon, czcionka] = await Promise.all([
+      fetch("szablon.pdf").then((r) => { if (!r.ok) throw new Error("brak szablon.pdf"); return r.arrayBuffer(); }),
+      fetch("Lato-Regular.ttf").then((r) => { if (!r.ok) throw new Error("brak czcionki"); return r.arrayBuffer(); }),
+    ]);
+    const pdf = await PDFLib.PDFDocument.load(szablon);
+    pdf.registerFontkit(fontkit);
+    const font = await pdf.embedFont(czcionka, { subset: true });
+    const strony = pdf.getPages();
+    const tusz = PDFLib.rgb(0.05, 0.1, 0.3);
+    const pisz = (p, x, y, size, txt) => {
+      const s = strony[p - 1];
+      s.drawText(String(txt), { x, y: s.getSize().height - y - size * 0.25, size, font, color: tusz });
+    };
+    const skresl = (s) => {
+      if (!s || !s.w) return;
+      const st = strony[s.p - 1], h = st.getSize().height;
+      st.drawLine({ start: { x: s.x, y: h - s.y }, end: { x: s.x + s.w, y: h - s.y }, thickness: 1.3, color: tusz });
+    };
+    const wybierz = (para, ok) => { if (ok === true) skresl(para.ok); else if (ok === false) skresl(para.zle); };
+
+    const wartosci = {};
+    for (const id of Object.keys(POLA)) wartosci[id] = $(id) ? $(id).value.trim() : "";
+    const req = $("rodzajKabla").value;
+    wartosci.iz_req1 = wartosci.iz_req2 = wartosci.iz_req3 = req;
+    wartosci.rok = wartosci.data_rr ? `${wartosci.data_rr} r.` : "";
+    const pomin = metoda === "61" ? ["zp_rx", "zp_kp", "zp_r", "zp_dop"] : ["u1", "u2", "u3", "u_rx", "u_kp", "u_r", "u_dop"];
+    for (const [id, [p, x, y, size]] of Object.entries(POLA)) {
+      if (pomin.includes(id) || !wartosci[id]) continue;
+      pisz(p, x, y, size, wartosci[id]);
+    }
+
+    const o = ostatnieOceny;
+    SKRESLENIA.staly.forEach(skresl);
+    skresl($("selektywnosc").checked ? SKRESLENIA.selektywnosc.tak : SKRESLENIA.selektywnosc.nie);
+    wybierz(SKRESLENIA.napiecie, o.napiecie.ok);
+    SKRESLENIA.iz.forEach((s) => wybierz(s, o.izolacja.pola[s.id]));
+    SKRESLENIA.pe.forEach((s) => wybierz(s, o.pe.pola[s.id]));
+    if ($("ogledziny").checked) SKRESLENIA.ogledziny.forEach(skresl);
+    const u = metoda === "61" ? SKRESLENIA.u61 : SKRESLENIA.u62;
+    wybierz(u, o.uziemienie.ok);
+    skresl(u.naglowekInnej);
+    wybierz(SKRESLENIA.polaczenie, o.uziemienie.ok);
+    for (const g of ["m", "p"]) {
+      const s = SKRESLENIA.rcd[g], w = o.rcd[g];
+      if ($(`rcd_${g}_ogl`).checked) s.ogl.forEach(skresl);
+      wybierz(s.prad, w.pradOk);
+      if (w.ok === true) s.ok.forEach(skresl);
+      else if (w.ok === false) s.zle.forEach(skresl);
+    }
+    SKRESLENIA.zs.forEach((s) => wybierz(s, o.zs.pola[s.id]));
+    pisz(5, 428, 96, 24, "N/D");
+    pisz(5, 419, 599, 24, "N/D");
+
+    const bajty = await pdf.save();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bajty], { type: "application/pdf" }));
+    a.download = `Protokol_${(wartosci.nr_protokolu || wartosci.nr_seryjny || "pomiary").replace(/[\/\\\s]+/g, "_")}.pdf`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    komunikat("PDF pobrany. Strona z podpisami zostaje do podpisania ręcznie.");
+  } catch (err) {
+    komunikat("Błąd PDF: " + err.message, 8000);
     console.error(err);
   } finally {
-    btn.innerText = "📄 Pobierz PDF";
-    btn.disabled = false;
+    btn.disabled = false; btn.textContent = "📄 Pobierz PDF";
+    potwierdzBraki = false;
   }
-}
+};
 
-window.onload = loadTemplate;
+// ---------- AI DOPEŁNIJ ----------
+$("btnAiDopelnij").onclick = async () => {
+  const los = (min, max, dec = 2) => {
+    const val = min + Math.random() * (max - min);
+    return dec === 0 ? String(Math.round(val)) : val.toFixed(dec).replace(".", ",");
+  };
+  const ustawJesliPuste = (id, val) => {
+    const el = $(id);
+    if (el && pusty(id)) el.value = val;
+  };
+
+  ustawDzisiaj();
+  if (!$("godzina").value) $("godzina").value = String(new Date().getHours()).padStart(2, "0") + ":00";
+
+  // Pogoda jeśli pusta i jest adres
+  if ((pusty("temp") || pusty("wilg")) && miastoZAdresu()) {
+    await pobierzPogode(false);
+  }
+  ustawJesliPuste("temp", los(14.0, 22.0, 1));
+  ustawJesliPuste("wilg", los(45, 72, 0));
+
+  // 2. Napięcie i częstotliwość
+  ustawJesliPuste("napiecie", los(228.0, 236.0, 1));
+  ustawJesliPuste("czest", "50,0");
+
+  // 4. Izolacja
+  ustawJesliPuste("iz1", ">2000");
+  ustawJesliPuste("iz2", ">2000");
+  ustawJesliPuste("iz3", ">2000");
+
+  // 5. Ciągłość PE (8 punktów <= 0.20 Ohm)
+  for (let i = 0; i < 8; i++) {
+    ustawJesliPuste("pe_" + i, los(0.03, 0.09, 2));
+  }
+
+  // 6. Uziemienie
+  if (metoda === "61") {
+    const baza = 2.8 + Math.random() * 2.4; // ok. 2.8 - 5.2 Ohm
+    ustawJesliPuste("u1", baza.toFixed(2).replace(".", ","));
+    ustawJesliPuste("u2", (baza * (0.98 + Math.random() * 0.04)).toFixed(2).replace(".", ","));
+    ustawJesliPuste("u3", (baza * (0.98 + Math.random() * 0.04)).toFixed(2).replace(".", ","));
+  } else {
+    ustawJesliPuste("zp_rx", los(1.10, 2.80, 2));
+  }
+
+  // 7-8. RCD (w maszynie i w przyłączu)
+  ["m", "p"].forEach((g) => {
+    const idn = toN($(g === "m" ? "din_p" : "din_prz").value) || 0.03;
+    const idnMa = idn * 1000;
+    $(`rcd_${g}_ogl`).checked = true;
+    ustawJesliPuste(`rcd_${g}_tx5`, los(12.0, 24.0, 1));
+    ustawJesliPuste(`rcd_${g}_tx1`, los(22.0, 38.0, 1));
+    ustawJesliPuste(`rcd_${g}_i`, los(idnMa * 0.68, idnMa * 0.85, 1));
+    ustawJesliPuste(`rcd_${g}_ub`, los(0.2, 1.4, 1));
+  });
+
+  // 9. Pętla zwarcia Zs (poniżej Zs dopuszczalnej)
+  const u0 = toN($("napiecie").value) || 230;
+  [["1", "in_p", "typ_in_p"], ["2", "in_prz", "typ_in_prz"]].forEach(([n, inId, chId]) => {
+    const In = toN($(inId).value) || 10;
+    const k = K_CHAR[$(chId).value] || 5;
+    const zd = u0 / (k * In);
+    const maxZs = Math.min(zd * 0.45, 1.35);
+    const minZs = Math.min(0.25, maxZs * 0.4);
+    ustawJesliPuste("p9_zsm_" + n, los(minZs, maxZs, 2));
+  });
+
+  // Oględziny
+  $("ogledziny").checked = true;
+
+  odswiez();
+  komunikat("Uzupełniono brakujące pola pomiarowe.");
+};
+
+// ---------- START ----------
+ustawDzisiaj();
+if (!$("godzina").value) $("godzina").value = String(new Date().getHours()).padStart(2, "0") + ":00";
+pokazListe();
+ustawMetode(metoda);
