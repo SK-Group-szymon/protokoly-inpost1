@@ -34,12 +34,31 @@ function dataPomiaru() {
   return new Date(r < 100 ? 2000 + r : r, m - 1, d);
 }
 
-// ---------- PAMIĘĆ PRZYRZĄDU ----------
+// ---------- MOJE STAŁE DANE (pamięć w przeglądarce) ----------
 document.querySelectorAll(".zapamietaj").forEach((el) => {
   const z = localStorage.getItem("przyrzad_" + el.id);
-  if (z !== null) el.value = z;
-  el.addEventListener("change", () => localStorage.setItem("przyrzad_" + el.id, el.value));
+  if (z !== null) { if (el.type === "checkbox") el.checked = z === "1"; else el.value = z; }
+  const zapisz = () => { localStorage.setItem("przyrzad_" + el.id, el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value); skrotStalych(); };
+  el.addEventListener("change", zapisz);
+  el.addEventListener("input", zapisz);
 });
+function skrotStalych() {
+  const v = (id) => $(id).value.trim();
+  const brak = ["podwykonawca", "m_nr", "swiadectwo"].filter((id) => !v(id));
+  const el = $("staleSkrot");
+  if (brak.length) {
+    el.className = "skrot brakuje";
+    el.textContent = "Uzupełnij: " + brak.map((id) => ({ podwykonawca: "firma", m_nr: "nr fabryczny miernika", swiadectwo: "świadectwo" })[id]).join(", ");
+    return false;
+  }
+  const sw = v("swiadectwo").match(/(\d{1,2}[.\-/]\d{1,2}[.\-/]\d{4})/);
+  el.className = "skrot";
+  el.textContent = `${v("podwykonawca")} · ${v("m_nazwa")} ${v("m_typ")} nr ${v("m_nr")}${sw ? " (świad. do " + sw[1] + ")" : ""} · ` +
+    `paczkomat ${$("typ_in_p").value}${v("in_p")} / RCD ${$("typ_din_p").value} ${v("din_p")} A · przyłącze ${$("typ_in_prz").value}${v("in_prz")} / RCD ${$("typ_din_prz").value} ${v("din_prz")} A`;
+  return true;
+}
+if (!skrotStalych()) $("staleDane").open = true;
+$("btnStaleGotowe").onclick = () => { $("staleDane").open = false; skrotStalych(); $("sekStale").scrollIntoView({ block: "start" }); };
 
 // ---------- PE: 8 punktów ----------
 for (let i = 0; i < 8; i++) {
@@ -198,7 +217,7 @@ function ocenSwiadectwo() {
   const d = dataPomiaru();
   if (!m || !d) { el.textContent = "Wpisz datę ważności, np. „289834/25 do dnia 29.09.2027”."; el.className = "podp"; return; }
   const waznosc = new Date(+m[3], +m[2] - 1, +m[1]);
-  if (waznosc < d) { el.textContent = `Świadectwo wygasło ${m[1]}.${m[2]}.${m[3]} – przed datą pomiaru. Pomiar przyrządem bez ważnego wzorcowania jest niedopuszczalny.`; el.className = "podp zle"; }
+  if (waznosc < d) { el.textContent = `Świadectwo wygasło ${m[1]}.${m[2]}.${m[3]} – przed datą pomiaru. Pomiar przyrządem bez ważnego wzorcowania jest niedopuszczalny.`; el.className = "podp zle"; $("staleDane").open = true; }
   else { el.textContent = `Świadectwo ważne do ${m[1]}.${m[2]}.${m[3]}.`; el.className = "podp ok"; }
 }
 
@@ -476,6 +495,7 @@ $("btnPdf").onclick = async () => {
     potwierdzBraki = true;
     const nazwy = braki.map((id) => document.querySelector(`label:has(#${id}) .opis`)?.textContent || id);
     komunikat(`Puste pola (${braki.length}): ${nazwy.slice(0, 6).join(", ")}${braki.length > 6 ? "…" : ""}. Kliknij „Pobierz PDF” jeszcze raz, aby pobrać mimo to – puste zostaną do wpisania ręcznie.`, 8000);
+    if ($("staleDane").contains($(braki[0]))) $("staleDane").open = true;
     $(braki[0]).focus();
     return;
   }

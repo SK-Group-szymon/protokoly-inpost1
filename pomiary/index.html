@@ -91,6 +91,15 @@
   @media (prefers-reduced-motion: no-preference) { button { transition: background .15s; } }
 
   /* ---------- KOLORY ---------- */
+  #staleDane summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+  #staleDane summary::-webkit-details-marker { display: none; }
+  #staleDane .tytul { font-weight: 700; font-size: 17px; color: var(--kolor); }
+  #staleDane .skrot { flex: 1; min-width: 200px; font-size: 14px; color: var(--szary); }
+  #staleDane .zmien { font-size: 14px; font-weight: 700; color: var(--kolor); background: var(--kolor-tlo); padding: 6px 14px; border-radius: 8px; }
+  #staleDane[open] .zmien { display: none; }
+  #staleDane h3 { font-size: 14px; color: var(--kolor); margin: 16px 0 8px; text-transform: uppercase; letter-spacing: .04em; }
+  #staleDane .gotowe { margin-top: 14px; }
+  #staleDane .skrot.brakuje { color: var(--zle); font-weight: 600; }
   body { background: linear-gradient(180deg, #e9f0fb 0, #f4f1fb 420px, #f3f5f9 100%); }
   header.gora {
     background: linear-gradient(115deg, #0b3d91 0%, #1565c0 50%, #00897b 100%); border: 0; color: #fff;
@@ -101,17 +110,16 @@
   header.gora button { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .45); color: #fff; }
   header.gora button:hover { background: rgba(255, 255, 255, .28); }
   main { gap: 16px; padding: 16px 12px; }
-  main > section:nth-of-type(1)  { --kolor: #6d4aff; --kolor-tlo: #f1edff; }
-  main > section:nth-of-type(2)  { --kolor: #1565c0; --kolor-tlo: #e8f1fc; }
-  main > section:nth-of-type(3)  { --kolor: #00838f; --kolor-tlo: #e3f5f6; }
-  main > section:nth-of-type(4)  { --kolor: #5e35b1; --kolor-tlo: #efeafa; }
-  main > section:nth-of-type(5)  { --kolor: #ef6c00; --kolor-tlo: #fff2e5; }
-  main > section:nth-of-type(6)  { --kolor: #c2185b; --kolor-tlo: #fce8f0; }
-  main > section:nth-of-type(7)  { --kolor: #00897b; --kolor-tlo: #e2f4f2; }
-  main > section:nth-of-type(8)  { --kolor: #a1680a; --kolor-tlo: #fbf2e1; }
-  main > section:nth-of-type(9)  { --kolor: #d84315; --kolor-tlo: #fdece6; }
-  main > section:nth-of-type(10) { --kolor: #3949ab; --kolor-tlo: #eaecf8; }
-  main > section:nth-of-type(11) { --kolor: #546e7a; --kolor-tlo: #edf1f3; }
+  main > section:nth-of-type(1) { --kolor: #00838f; --kolor-tlo: #e3f5f6; }
+  main > section:nth-of-type(2) { --kolor: #6d4aff; --kolor-tlo: #f1edff; }
+  main > section:nth-of-type(3) { --kolor: #1565c0; --kolor-tlo: #e8f1fc; }
+  main > section:nth-of-type(4) { --kolor: #ef6c00; --kolor-tlo: #fff2e5; }
+  main > section:nth-of-type(5) { --kolor: #c2185b; --kolor-tlo: #fce8f0; }
+  main > section:nth-of-type(6) { --kolor: #00897b; --kolor-tlo: #e2f4f2; }
+  main > section:nth-of-type(7) { --kolor: #a1680a; --kolor-tlo: #fbf2e1; }
+  main > section:nth-of-type(8) { --kolor: #d84315; --kolor-tlo: #fdece6; }
+  main > section:nth-of-type(9) { --kolor: #3949ab; --kolor-tlo: #eaecf8; }
+  main > section:nth-of-type(10) { --kolor: #546e7a; --kolor-tlo: #edf1f3; }
   section.karta {
     border: 0; border-top: 5px solid var(--kolor, var(--akcja)); border-radius: 14px; padding: 18px;
     box-shadow: 0 2px 10px rgba(30, 40, 80, .07);
@@ -154,6 +162,52 @@
 <div id="komunikat" role="status" aria-live="polite"></div>
 
 <main>
+  <!-- STAŁE DANE (zapamiętane w przeglądarce) -->
+  <section class="karta" id="sekStale">
+    <details id="staleDane">
+      <summary>
+        <span class="tytul">⚙️ Moje stałe dane</span>
+        <span class="skrot" id="staleSkrot">Wpisz raz – zapamiętam na kolejne protokoły</span>
+        <span class="zmien">Zmień</span>
+      </summary>
+      <p class="info" style="margin-top:12px">Te dane zapisują się w tej przeglądarce i wpisują się same do każdego protokołu. Zmieniasz je tylko, gdy zmieni się miernik, świadectwo albo zabezpieczenia.</p>
+      <h3>Firma</h3>
+      <div class="siatka">
+        <label class="pole"><span class="opis">Podwykonawca (podpis na protokole)</span><input type="text" id="podwykonawca" class="zapamietaj" value="HOVERBUD"></label>
+      </div>
+      <h3>Miernik</h3>
+      <div class="siatka k4">
+        <label class="pole"><span class="opis">Nazwa</span><input type="text" id="m_nazwa" class="zapamietaj" value="Sonel"></label>
+        <label class="pole"><span class="opis">Typ</span><input type="text" id="m_typ" class="zapamietaj" value="MPI-540"></label>
+        <label class="pole"><span class="opis">Nr fabryczny</span><input type="text" id="m_nr" class="zapamietaj"></label>
+        <label class="pole"><span class="opis">Zastosowanie</span><input type="text" id="m_zast" class="zapamietaj" value="Pomiar"></label>
+        <label class="pole cala"><span class="opis">Świadectwo wzorcowania (nr i ważność)</span><input type="text" id="swiadectwo" class="zapamietaj" placeholder="np. 289834/25 do dnia 29.09.2027"></label>
+      </div>
+      <p class="podp" id="podpSwiadectwo"></p>
+      <h3>Zabezpieczenia (typowe dla paczkomatów)</h3>
+    <div class="siatka">
+      <fieldset><legend>W paczkomacie</legend>
+        <div class="siatka">
+          <label class="pole"><span class="opis">In [A]</span><input type="text" id="in_p" class="liczba zapamietaj" value="10"></label>
+          <label class="pole"><span class="opis">Charakterystyka</span><select id="typ_in_p" class="zapamietaj"><option>B</option><option>C</option><option>D</option></select></label>
+          <label class="pole"><span class="opis">IΔn [A]</span><input type="text" id="din_p" class="liczba zapamietaj" value="0,03"></label>
+          <label class="pole"><span class="opis">Typ RCD</span><select id="typ_din_p" class="zapamietaj"><option>AC</option><option>A</option></select></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>W przyłączu</legend>
+        <div class="siatka">
+          <label class="pole"><span class="opis">In [A]</span><input type="text" id="in_prz" class="liczba zapamietaj" value="16"></label>
+          <label class="pole"><span class="opis">Charakterystyka</span><select id="typ_in_prz" class="zapamietaj"><option>B</option><option>C</option><option>D</option></select></label>
+          <label class="pole"><span class="opis">IΔn [A]</span><input type="text" id="din_prz" class="liczba zapamietaj" value="0,03"></label>
+          <label class="pole"><span class="opis">Typ RCD</span><select id="typ_din_prz" class="zapamietaj"><option>AC</option><option>A</option></select></label>
+        </div>
+      </fieldset>
+    </div>
+    <label class="checkbox"><input type="checkbox" id="selektywnosc" class="zapamietaj" checked> Zachowana selektywność zabezpieczeń</label>
+      <button type="button" class="gotowe" id="btnStaleGotowe">✓ Gotowe – zwiń</button>
+    </details>
+  </section>
+
   <!-- LOKALIZACJA Z EXCELA -->
   <section class="karta" id="sekLok">
     <h2><span>Lokalizacja z listy montaży</span></h2>
@@ -184,45 +238,7 @@
         <label class="przycisk">📷 Odczytaj tabliczkę ze zdjęcia<input type="file" id="plikTabliczka" accept="image/*" capture="environment"></label>
         <span class="info" style="margin:0">Wpisze nr seryjny i typ – sprawdź odczyt.</span>
       </div>
-      <label class="pole"><span class="opis">Podwykonawca</span><input type="text" id="podwykonawca" value="HOVERBUD"></label>
     </div>
-  </section>
-
-  <!-- 1e. PRZYRZĄD -->
-  <section class="karta">
-    <h2><span><span class="nr">1e</span>Przyrząd pomiarowy</span></h2>
-    <div class="siatka k4">
-      <label class="pole"><span class="opis">Nazwa</span><input type="text" id="m_nazwa" class="zapamietaj" value="Sonel"></label>
-      <label class="pole"><span class="opis">Typ</span><input type="text" id="m_typ" class="zapamietaj" value="MPI-540"></label>
-      <label class="pole"><span class="opis">Nr fabryczny</span><input type="text" id="m_nr" class="zapamietaj"></label>
-      <label class="pole"><span class="opis">Zastosowanie</span><input type="text" id="m_zast" class="zapamietaj" value="Pomiar"></label>
-      <label class="pole cala"><span class="opis">Świadectwo wzorcowania (nr i ważność)</span><input type="text" id="swiadectwo" class="zapamietaj"></label>
-    </div>
-    <p class="podp" id="podpSwiadectwo"></p>
-  </section>
-
-  <!-- ZABEZPIECZENIA -->
-  <section class="karta">
-    <h2><span>Zabezpieczenia (dane z aparatów)</span></h2>
-    <div class="siatka">
-      <fieldset><legend>W paczkomacie</legend>
-        <div class="siatka">
-          <label class="pole"><span class="opis">In [A]</span><input type="text" id="in_p" class="liczba" value="10"></label>
-          <label class="pole"><span class="opis">Charakterystyka</span><select id="typ_in_p"><option>B</option><option>C</option><option>D</option></select></label>
-          <label class="pole"><span class="opis">IΔn [A]</span><input type="text" id="din_p" class="liczba" value="0,03"></label>
-          <label class="pole"><span class="opis">Typ RCD</span><select id="typ_din_p"><option>AC</option><option>A</option></select></label>
-        </div>
-      </fieldset>
-      <fieldset><legend>W przyłączu</legend>
-        <div class="siatka">
-          <label class="pole"><span class="opis">In [A]</span><input type="text" id="in_prz" class="liczba" value="16"></label>
-          <label class="pole"><span class="opis">Charakterystyka</span><select id="typ_in_prz"><option>B</option><option>C</option><option>D</option></select></label>
-          <label class="pole"><span class="opis">IΔn [A]</span><input type="text" id="din_prz" class="liczba" value="0,03"></label>
-          <label class="pole"><span class="opis">Typ RCD</span><select id="typ_din_prz"><option>AC</option><option>A</option></select></label>
-        </div>
-      </fieldset>
-    </div>
-    <label class="checkbox"><input type="checkbox" id="selektywnosc" checked> Zachowana selektywność zabezpieczeń</label>
   </section>
 
   <!-- 2. SIEĆ + ŚRODOWISKO -->
