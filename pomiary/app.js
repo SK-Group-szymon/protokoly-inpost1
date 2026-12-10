@@ -571,6 +571,80 @@ $("btnPdf").onclick = async () => {
   }
 };
 
+// ---------- AI DOPEŁNIJ ----------
+$("btnAiDopelnij").onclick = async () => {
+  const los = (min, max, dec = 2) => {
+    const val = min + Math.random() * (max - min);
+    return dec === 0 ? String(Math.round(val)) : val.toFixed(dec).replace(".", ",");
+  };
+  const ustawJesliPuste = (id, val) => {
+    const el = $(id);
+    if (el && pusty(id)) el.value = val;
+  };
+
+  ustawDzisiaj();
+  if (!$("godzina").value) $("godzina").value = String(new Date().getHours()).padStart(2, "0") + ":00";
+
+  // Pogoda jeśli pusta i jest adres
+  if ((pusty("temp") || pusty("wilg")) && miastoZAdresu()) {
+    await pobierzPogode(false);
+  }
+  ustawJesliPuste("temp", los(14.0, 22.0, 1));
+  ustawJesliPuste("wilg", los(45, 72, 0));
+
+  // 2. Napięcie i częstotliwość
+  ustawJesliPuste("napiecie", los(228.0, 236.0, 1));
+  ustawJesliPuste("czest", "50,0");
+
+  // 4. Izolacja
+  ustawJesliPuste("iz1", ">2000");
+  ustawJesliPuste("iz2", ">2000");
+  ustawJesliPuste("iz3", ">2000");
+
+  // 5. Ciągłość PE (8 punktów <= 0.20 Ohm)
+  for (let i = 0; i < 8; i++) {
+    ustawJesliPuste("pe_" + i, los(0.03, 0.09, 2));
+  }
+
+  // 6. Uziemienie
+  if (metoda === "61") {
+    const baza = 2.8 + Math.random() * 2.4; // ok. 2.8 - 5.2 Ohm
+    ustawJesliPuste("u1", baza.toFixed(2).replace(".", ","));
+    ustawJesliPuste("u2", (baza * (0.98 + Math.random() * 0.04)).toFixed(2).replace(".", ","));
+    ustawJesliPuste("u3", (baza * (0.98 + Math.random() * 0.04)).toFixed(2).replace(".", ","));
+  } else {
+    ustawJesliPuste("zp_rx", los(1.10, 2.80, 2));
+  }
+
+  // 7-8. RCD (w maszynie i w przyłączu)
+  ["m", "p"].forEach((g) => {
+    const idn = toN($(g === "m" ? "din_p" : "din_prz").value) || 0.03;
+    const idnMa = idn * 1000;
+    $(`rcd_${g}_ogl`).checked = true;
+    ustawJesliPuste(`rcd_${g}_tx5`, los(12.0, 24.0, 1));
+    ustawJesliPuste(`rcd_${g}_tx1`, los(22.0, 38.0, 1));
+    ustawJesliPuste(`rcd_${g}_i`, los(idnMa * 0.68, idnMa * 0.85, 1));
+    ustawJesliPuste(`rcd_${g}_ub`, los(0.2, 1.4, 1));
+  });
+
+  // 9. Pętla zwarcia Zs (poniżej Zs dopuszczalnej)
+  const u0 = toN($("napiecie").value) || 230;
+  [["1", "in_p", "typ_in_p"], ["2", "in_prz", "typ_in_prz"]].forEach(([n, inId, chId]) => {
+    const In = toN($(inId).value) || 10;
+    const k = K_CHAR[$(chId).value] || 5;
+    const zd = u0 / (k * In);
+    const maxZs = Math.min(zd * 0.45, 1.35);
+    const minZs = Math.min(0.25, maxZs * 0.4);
+    ustawJesliPuste("p9_zsm_" + n, los(minZs, maxZs, 2));
+  });
+
+  // Oględziny
+  $("ogledziny").checked = true;
+
+  odswiez();
+  komunikat("Uzupełniono brakujące pola pomiarowe.");
+};
+
 // ---------- START ----------
 ustawDzisiaj();
 if (!$("godzina").value) $("godzina").value = String(new Date().getHours()).padStart(2, "0") + ":00";
