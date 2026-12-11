@@ -86,7 +86,7 @@
   .dol .podsum { font-size: 14px; font-weight: 600; }
   .dol .podsum.zle { color: var(--zle); }
   .dol .podsum.ok { color: var(--ok); }
-  #komunikat { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: var(--tusz); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; z-index: 20; max-width: 92vw; display: none; }
+  #komunikat { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: var(--tusz); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; z-index: 30; max-width: 92vw; display: none; }
   .ukryte { display: none !important; }
   @media (prefers-reduced-motion: no-preference) { button { transition: background .15s; } }
 
@@ -147,6 +147,28 @@
   button.glowny { background: linear-gradient(135deg, #ff8f00, #f4511e); border: 0; box-shadow: 0 3px 10px rgba(244, 81, 30, .35); padding: 8px 20px; }
   button.glowny:hover { background: linear-gradient(135deg, #f57c00, #e64a19); }
   #komunikat { background: #1d2b4f; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); }
+
+  /* ---------- MODAL HISTORII ---------- */
+  dialog#modalHistoria {
+    border: 0; border-radius: 14px; padding: 0; max-width: 680px; width: 94vw;
+    box-shadow: 0 12px 36px rgba(15, 23, 32, .28); color: var(--tusz);
+  }
+  dialog#modalHistoria::backdrop { background: rgba(15, 23, 32, .5); backdrop-filter: blur(2px); }
+  .hist-head {
+    padding: 16px 18px; border-bottom: 1px solid var(--linia); display: flex;
+    justify-content: space-between; align-items: center; gap: 10px; background: #f8fafc;
+  }
+  .hist-head h2 { margin: 0; font-size: 18px; }
+  .hist-body { padding: 14px 18px; max-height: 68vh; overflow-y: auto; display: grid; gap: 10px; }
+  .hist-item {
+    border: 1.5px solid var(--linia); border-radius: 10px; padding: 12px;
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #fff;
+  }
+  .hist-item:hover { border-color: #94a3b8; }
+  .hist-meta { font-size: 13px; color: var(--szary); margin-top: 3px; }
+  .hist-akcje { display: flex; gap: 6px; }
+  .hist-akcje button { min-height: 36px; padding: 4px 10px; font-size: 13px; }
+  .hist-akcje button.usun { color: var(--zle); border-color: #f5c2c0; background: var(--zle-tlo); }
 </style>
 </head>
 <body>
@@ -156,11 +178,24 @@
     <p>Paczkomaty seria 13 NG Outdoor · wymagania wg instrukcji A5</p>
   </div>
   <div class="wiersz">
-    <button type="button" id="btnAiDopelnij" title="Uzupełnij brakujące pomiary realistycznymi wartościami zgodnymi z normą">✨ AI dopełnij</button>
+    <button type="button" id="btnAiDopelnij" title="Uzupełnij brakujące pomiary unikalnymi, realistycznymi wartościami zgodnymi z normą">✨ AI dopełnij</button>
+    <button type="button" id="btnSkasujPola" title="Wyczyść wszystkie pomiary w sekcjach 4–9">🧹 Skasuj pola</button>
+    <button type="button" id="btnHistoria" title="Przeglądaj i wczytuj zapisane protokoły">📜 Historia (<span id="licznikHist">0</span>)</button>
     <button type="button" id="btnDyktuj" title="Kliknij pole, potem dyktuj liczbę">🎙 Dyktuj do pola</button>
   </div>
 </header>
 <div id="komunikat" role="status" aria-live="polite"></div>
+
+<dialog id="modalHistoria">
+  <div class="hist-head">
+    <h2>📜 Historia protokołów</h2>
+    <div class="wiersz">
+      <button type="button" id="btnZapiszHistTeraz">💾 Zapisz obecny</button>
+      <button type="button" id="btnZamknijHist">✕</button>
+    </div>
+  </div>
+  <div class="hist-body" id="listaHistoria"></div>
+</dialog>
 
 <main>
   <!-- STAŁE DANE (zapamiętane w przeglądarce) -->
