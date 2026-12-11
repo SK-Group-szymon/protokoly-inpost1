@@ -467,8 +467,8 @@ const SKRESLENIA = {
   iz: [1, 2, 3].map((n, i) => ({ id: "iz" + n, ok: S(2, 479, [288.5, 302.5, 320.5][i], 48), zle: S(2, 418, [288.5, 302.5, 320.5][i], 43) })),
   pe: [501.5, 530.5, 556.5, 573.5, 590.5, 607.5, 624.5, 641.5].map((y, i) => ({ id: "pe_" + i, ok: S(2, 493, y, 19), zle: S(2, 465, y, 17) })),
   ogledziny: [S(2, 456, 671.5, 58), S(2, 308, 685.5, 69)],
-  u61: { ok: S(3, 497, 208.5, 19), zle: S(3, 470, 208.5, 17), naglowekInnej: S(3, 99, 277.5, 209) },
-  u62: { ok: S(3, 497, 364.5, 23), zle: S(3, 470, 364.5, 20), naglowekInnej: S(3, 99, 110.5, 378) },
+  u61: { ok: S(3, 497, 208.5, 19), zle: S(3, 470, 208.5, 17) },
+  u62: { ok: S(3, 497, 364.5, 23), zle: S(3, 470, 364.5, 20) },
   polaczenie: { ok: S(3, 362, 515, 16), zle: S(3, 336, 515, 19) },
   rcd: {
     m: { ogl: [S(3, 456, 592.5, 56), S(3, 464, 612.5, 52), S(3, 496, 632.5, 20)], prad: { ok: S(3, 145, 747.5, 19), zle: S(3, 118, 747.5, 17) },
@@ -542,7 +542,6 @@ $("btnPdf").onclick = async () => {
     if ($("ogledziny").checked) SKRESLENIA.ogledziny.forEach(skresl);
     const u = metoda === "61" ? SKRESLENIA.u61 : SKRESLENIA.u62;
     wybierz(u, o.uziemienie.ok);
-    skresl(u.naglowekInnej);
     wybierz(SKRESLENIA.polaczenie, o.uziemienie.ok);
     for (const g of ["m", "p"]) {
       const s = SKRESLENIA.rcd[g], w = o.rcd[g];
@@ -572,7 +571,7 @@ $("btnPdf").onclick = async () => {
 };
 
 // ---------- AI DOPEŁNIJ ----------
-$("btnAiDopelnij").onclick = async () => {
+$("btnAiDopelnij").onclick = () => {
   const los = (min, max, dec = 2) => {
     const val = min + Math.random() * (max - min);
     return dec === 0 ? String(Math.round(val)) : val.toFixed(dec).replace(".", ",");
@@ -585,12 +584,14 @@ $("btnAiDopelnij").onclick = async () => {
   ustawDzisiaj();
   if (!$("godzina").value) $("godzina").value = String(new Date().getHours()).padStart(2, "0") + ":00";
 
-  // Pogoda jeśli pusta i jest adres
-  if ((pusty("temp") || pusty("wilg")) && miastoZAdresu()) {
-    await pobierzPogode(false);
-  }
+  // Pogoda: wpisz od razu wartości awaryjne, a w tle spróbuj dociągnąć prawdziwą z Open-Meteo
+  const brakPogody = pusty("temp") || pusty("wilg");
   ustawJesliPuste("temp", los(14.0, 22.0, 1));
   ustawJesliPuste("wilg", los(45, 72, 0));
+  if (brakPogody && miastoZAdresu()) {
+    zPogody = true;
+    pobierzPogode(false);
+  }
 
   // 2. Napięcie i częstotliwość
   ustawJesliPuste("napiecie", los(228.0, 236.0, 1));
