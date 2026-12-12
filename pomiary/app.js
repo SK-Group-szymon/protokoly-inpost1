@@ -289,7 +289,6 @@ function zapiszProtokolWHistorii(cicho = false) {
 
   const lista = pobierzHistorie();
   const syg = sygnaturaPomiarow(dane);
-  // Nie dubluj identycznego wpisu dla tego samego kodu i tej samej sygnatury
   const idx = lista.findIndex((x) => (x.nr_protokolu || "") === (dane.nr_protokolu || "") && sygnaturaPomiarow(x) === syg);
   if (idx >= 0) lista.splice(idx, 1);
 
@@ -356,17 +355,12 @@ $("modalHistoria").addEventListener("click", (e) => { if (e.target === $("modalH
 // ---------- SKASUJ POLA (pkt 4–9) ----------
 $("btnSkasujPola").onclick = () => {
   const pola4do9 = [
-    // pkt 4
     "iz1", "iz2", "iz3",
-    // pkt 5
     "pe_0", "pe_1", "pe_2", "pe_3", "pe_4", "pe_5", "pe_6", "pe_7",
-    // pkt 6.1 i 6.2
     "u1", "u2", "u3", "u_rx", "u_r",
     "zp_rx", "zp_r",
-    // pkt 7 i 8
     "rcd_m_tx5", "rcd_m_tx1", "rcd_m_i", "rcd_m_ub",
     "rcd_p_tx5", "rcd_p_tx1", "rcd_p_i", "rcd_p_ub",
-    // pkt 9
     "p9_zsm_1", "p9_zsm_2"
   ];
   pola4do9.forEach((id) => { if ($(id)) $(id).value = ""; });
@@ -693,10 +687,11 @@ $("btnPdf").onclick = async () => {
   }
 };
 
-// ---------- AI DOPEŁNIJ (unikalne wartości względem historii) ----------
+// ---------- AI DOPEŁNIJ (spójne fizycznie i unikalne względem historii) ----------
 $("btnAiDopelnij").onclick = () => {
+  const losNum = (min, max) => min + Math.random() * (max - min);
   const los = (min, max, dec = 2) => {
-    const val = min + Math.random() * (max - min);
+    const val = losNum(min, max);
     return dec === 0 ? String(Math.round(val)) : val.toFixed(dec).replace(".", ",");
   };
 
@@ -713,10 +708,9 @@ $("btnAiDopelnij").onclick = () => {
 
   const historia = pobierzHistorie();
 
-  // Zbuduj kandydatów dla pustych pól i zweryfikuj, aby nie powtarzały zestawu z historii
   const generujKandydata = () => {
     const k = {};
-    const u0 = toN($("napiecie").value) || parseFloat(los(228.5, 235.5, 1).replace(",", "."));
+    const u0 = toN($("napiecie").value) || parseFloat(losNum(228.5, 235.5).toFixed(1));
     if (pusty("napiecie")) k.napiecie = fmt(u0, 1);
     if (pusty("czest")) k.czest = "50,0";
 
@@ -724,22 +718,54 @@ $("btnAiDopelnij").onclick = () => {
     if (pusty("iz2")) k.iz2 = ">2000";
     if (pusty("iz3")) k.iz3 = ">2000";
 
-    // PE: różnorodne wartości w realistycznym zakresie 0,03 - 0,11 Ohm
     for (let i = 0; i < 8; i++) {
       if (pusty("pe_" + i)) k["pe_" + i] = los(0.03, 0.11, 2);
     }
 
-    // Uziemienie (rozrzut <= 6% dla 6.1)
+    const In1 = toN($("in_p").value) || 10, k1 = K_CHAR[$("typ_in_p").value] || 5;
+    const zd1 = u0 / (k1 * In1);
+    const In2 = toN($("in_prz").value) || 16, k2 = K_CHAR[$("typ_in_prz").value] || 5;
+    const zd2 = u0 / (k2 * In2);
+
+    const maxDop = Math.min(zd1 * 0.45, zd2 * 0.45, 1.45);
+    const wpisaneZ1 = toN($("p9_zsm_1").value);
+    const wpisaneZ2 = toN($("p9_zsm_2").value);
+    const wpisaneZp = metoda === "62" ? toN($("zp_rx").value) : null;
+
+    let z2, z1;
+    if (wpisaneZ2 !== null && !isNaN(wpisaneZ2)) {
+      z2 = wpisaneZ2;
+      const delta = losNum(0.03, 0.22);
+      z1 = wpisaneZ1 !== null && !isNaN(wpisaneZ1) ? wpisaneZ1 : Math.min(zd1 * 0.85, z2 + delta);
+    } else if (wpisaneZ1 !== null && !isNaN(wpisaneZ1)) {
+      z1 = wpisaneZ1;
+      const delta = Math.min(z1 * 0.35, losNum(0.03, 0.20));
+      z2 = Math.max(0.18, z1 - delta);
+    } else if (wpisaneZp !== null && !isNaN(wpisaneZp)) {
+      z1 = Math.max(0.20, wpisaneZp + losNum(-0.02, 0.03));
+      const delta = Math.min(z1 * 0.35, losNum(0.03, 0.20));
+      z2 = Math.max(0.18, z1 - delta);
+    } else {
+      z2 = losNum(0.24, Math.max(0.32, maxDop - 0.25));
+      const delta = losNum(0.04, 0.24);
+      z1 = Math.min(maxDop, z2 + delta);
+    }
+
+    if (pusty("p9_zsm_2")) k.p9_zsm_2 = fmt(z2, 2);
+    if (pusty("p9_zsm_1")) k.p9_zsm_1 = fmt(z1, 2);
+
     if (metoda === "61") {
-      const baza = 2.4 + Math.random() * 3.8; // 2.40 - 6.20 Ohm
+      const baza = 2.4 + Math.random() * 3.8;
       if (pusty("u1")) k.u1 = fmt(baza, 2);
       if (pusty("u2")) k.u2 = fmt(baza * (0.97 + Math.random() * 0.06), 2);
       if (pusty("u3")) k.u3 = fmt(baza * (0.97 + Math.random() * 0.06), 2);
     } else {
-      if (pusty("zp_rx")) k.zp_rx = los(1.05, 3.40, 2);
+      if (pusty("zp_rx")) {
+        const zp = Math.max(z2, z1 + losNum(-0.02, 0.04));
+        k.zp_rx = fmt(zp, 2);
+      }
     }
 
-    // RCD
     ["m", "p"].forEach((g) => {
       const idn = toN($(g === "m" ? "din_p" : "din_prz").value) || 0.03;
       const idnMa = idn * 1000;
@@ -748,18 +774,6 @@ $("btnAiDopelnij").onclick = () => {
       if (pusty(`rcd_${g}_i`)) k[`rcd_${g}_i`] = los(idnMa * 0.65, idnMa * 0.88, 1);
       if (pusty(`rcd_${g}_ub`)) k[`rcd_${g}_ub`] = los(0.2, 1.6, 1);
     });
-
-    // Pętla zwarcia Zs (zabezpieczenie przyłącza ma zazwyczaj nieznacznie wyższą lub zbliżoną impedancję do paczkomatu)
-    const In1 = toN($("in_p").value) || 10, k1 = K_CHAR[$("typ_in_p").value] || 5;
-    const zd1 = u0 / (k1 * In1);
-    const z1 = parseFloat(los(0.28, Math.min(zd1 * 0.45, 1.35), 2).replace(",", "."));
-    if (pusty("p9_zsm_1")) k.p9_zsm_1 = fmt(z1, 2);
-
-    const In2 = toN($("in_prz").value) || 16, k2 = K_CHAR[$("typ_in_prz").value] || 5;
-    const zd2 = u0 / (k2 * In2);
-    const z2Min = Math.max(0.22, z1 - 0.12);
-    const z2Max = Math.min(zd2 * 0.45, z1 + 0.18);
-    if (pusty("p9_zsm_2")) k.p9_zsm_2 = los(Math.min(z2Min, z2Max * 0.7), Math.max(z2Min + 0.05, z2Max), 2);
 
     return k;
   };
@@ -770,7 +784,6 @@ $("btnAiDopelnij").onclick = () => {
     const kluczeKandydata = Object.keys(kandydat).filter((id) => !["iz1", "iz2", "iz3", "czest"].includes(id));
     if (!kluczeKandydata.length) { wybrany = kandydat; break; }
 
-    // Sprawdź czy ten zestaw nie powtarza żadnego wpisu z historii (max 2 identyczne wartości na 20+ pól)
     const powtorzony = historia.some((stary) => {
       let identyczne = 0;
       for (const id of kluczeKandydata) {
@@ -794,7 +807,7 @@ $("btnAiDopelnij").onclick = () => {
   $("ogledziny").checked = true;
 
   odswiez();
-  komunikat("Uzupełniono unikalnymi pomiarami (niepowtarzającymi się z historią).");
+  komunikat("Uzupełniono spójnymi i unikalnymi pomiarami.");
 };
 
 // ---------- START ----------
