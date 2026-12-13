@@ -352,9 +352,10 @@ $("btnZamknijHist").onclick = () => $("modalHistoria").close();
 $("btnZapiszHistTeraz").onclick = () => { zapiszProtokolWHistorii(false); renderujHistorie(); };
 $("modalHistoria").addEventListener("click", (e) => { if (e.target === $("modalHistoria")) $("modalHistoria").close(); });
 
-// ---------- SKASUJ POLA (pkt 4–9) ----------
+// ---------- SKASUJ POLA (sekcja 2 oraz sekcje 4–9) ----------
 $("btnSkasujPola").onclick = () => {
-  const pola4do9 = [
+  const polaDoKasowania = [
+    "napiecie", "czest", "temp", "wilg",
     "iz1", "iz2", "iz3",
     "pe_0", "pe_1", "pe_2", "pe_3", "pe_4", "pe_5", "pe_6", "pe_7",
     "u1", "u2", "u3", "u_rx", "u_r",
@@ -363,11 +364,14 @@ $("btnSkasujPola").onclick = () => {
     "rcd_p_tx5", "rcd_p_tx1", "rcd_p_i", "rcd_p_ub",
     "p9_zsm_1", "p9_zsm_2"
   ];
-  pola4do9.forEach((id) => { if ($(id)) $(id).value = ""; });
+  polaDoKasowania.forEach((id) => { if ($(id)) $(id).value = ""; });
   ["rcd_m_ogl", "rcd_p_ogl", "ogledziny"].forEach((id) => { if ($(id)) $(id).checked = false; });
+  zPogody = false;
+  $("podpPogoda").className = "podp";
+  $("podpPogoda").textContent = "Uzupełni się samo z zarejestrowanej pogody dla miasta z adresu, daty i godziny pomiaru (Open-Meteo). Jeśli mierzyłeś na miejscu – wpisz swoje wartości.";
   potwierdzBraki = false;
   odswiez();
-  komunikat("Skasowano pomiary w sekcjach 4–9.");
+  komunikat("Skasowano napięcie, warunki i pomiary w sekcjach 2 oraz 4–9.");
 };
 
 // ---------- EXCEL: LISTA MONTAŻY ----------
@@ -641,7 +645,9 @@ $("btnPdf").onclick = async () => {
     for (const id of Object.keys(POLA)) wartosci[id] = $(id) ? $(id).value.trim() : "";
     const req = $("rodzajKabla").value;
     wartosci.iz_req1 = wartosci.iz_req2 = wartosci.iz_req3 = req;
-    wartosci.rok = wartosci.data_rr ? `${wartosci.data_rr} r.` : "";
+    // Szablon ma już nadrukowane „r.” obok pola roku – wpisujemy same cyfry roku (np. „2026”)
+    const czystyRok = wartosci.data_rr.replace(/[^0-9]/g, "");
+    wartosci.rok = czystyRok || "";
     const pomin = metoda === "61" ? ["zp_rx", "zp_kp", "zp_r", "zp_dop"] : ["u1", "u2", "u3", "u_rx", "u_kp", "u_r", "u_dop"];
     for (const [id, [p, x, y, size]] of Object.entries(POLA)) {
       if (pomin.includes(id) || !wartosci[id]) continue;
@@ -687,7 +693,7 @@ $("btnPdf").onclick = async () => {
   }
 };
 
-// ---------- AI DOPEŁNIJ (spójne fizycznie i unikalne względem historii) ----------
+// ---------- AI DOPEŁNIJ (realistyczne pomiary, pełna fizyka Zs i uziemienia) ----------
 $("btnAiDopelnij").onclick = () => {
   const losNum = (min, max) => min + Math.random() * (max - min);
   const los = (min, max, dec = 2) => {
@@ -699,8 +705,8 @@ $("btnAiDopelnij").onclick = () => {
   if (!$("godzina").value) $("godzina").value = String(new Date().getHours()).padStart(2, "0") + ":00";
 
   const brakPogody = pusty("temp") || pusty("wilg");
-  if (pusty("temp")) $("temp").value = los(14.0, 22.0, 1);
-  if (pusty("wilg")) $("wilg").value = los(45, 72, 0);
+  if (pusty("temp")) $("temp").value = los(13.5, 22.5, 1);
+  if (pusty("wilg")) $("wilg").value = los(44, 74, 0);
   if (brakPogody && miastoZAdresu()) {
     zPogody = true;
     pobierzPogode(false);
@@ -710,24 +716,33 @@ $("btnAiDopelnij").onclick = () => {
 
   const generujKandydata = () => {
     const k = {};
-    const u0 = toN($("napiecie").value) || parseFloat(losNum(228.5, 235.5).toFixed(1));
+    // Realistyczne wahania napięcia sieciowego 227,5 - 236,5 V
+    const u0 = toN($("napiecie").value) || parseFloat(losNum(227.5, 236.5).toFixed(1));
     if (pusty("napiecie")) k.napiecie = fmt(u0, 1);
     if (pusty("czest")) k.czest = "50,0";
 
+    // Izolacja dla kabla YKY (>2000 MOhm lub realistycznie >1500 / >2000)
     if (pusty("iz1")) k.iz1 = ">2000";
     if (pusty("iz2")) k.iz2 = ">2000";
     if (pusty("iz3")) k.iz3 = ">2000";
 
+    // PE: różnorodne, naturalnie rozłożone wartości dla 8 punktów w szafie (0,03 - 0,13 Ohm)
+    const bazaPe = losNum(0.03, 0.07);
     for (let i = 0; i < 8; i++) {
-      if (pusty("pe_" + i)) k["pe_" + i] = los(0.03, 0.11, 2);
+      if (pusty("pe_" + i)) {
+        const val = Math.min(0.14, Math.max(0.02, bazaPe + i * losNum(0.002, 0.009) + losNum(-0.01, 0.015)));
+        k["pe_" + i] = fmt(val, 2);
+      }
     }
 
+    // 1) Pętla zwarcia Zs (pkt 9) oraz spójność z metodą 6.2 (pkt 6):
+    // Przyłącze (z2) jest bliżej źródła niż paczkomat (z1), więc z1 >= z2 (z1 = z2 + delta_WLZ).
     const In1 = toN($("in_p").value) || 10, k1 = K_CHAR[$("typ_in_p").value] || 5;
     const zd1 = u0 / (k1 * In1);
     const In2 = toN($("in_prz").value) || 16, k2 = K_CHAR[$("typ_in_prz").value] || 5;
     const zd2 = u0 / (k2 * In2);
 
-    const maxDop = Math.min(zd1 * 0.45, zd2 * 0.45, 1.45);
+    const maxDop = Math.min(zd1 * 0.48, zd2 * 0.48, 1.55);
     const wpisaneZ1 = toN($("p9_zsm_1").value);
     const wpisaneZ2 = toN($("p9_zsm_2").value);
     const wpisaneZp = metoda === "62" ? toN($("zp_rx").value) : null;
@@ -735,51 +750,66 @@ $("btnAiDopelnij").onclick = () => {
     let z2, z1;
     if (wpisaneZ2 !== null && !isNaN(wpisaneZ2)) {
       z2 = wpisaneZ2;
-      const delta = losNum(0.03, 0.22);
+      const delta = losNum(0.04, 0.24);
       z1 = wpisaneZ1 !== null && !isNaN(wpisaneZ1) ? wpisaneZ1 : Math.min(zd1 * 0.85, z2 + delta);
     } else if (wpisaneZ1 !== null && !isNaN(wpisaneZ1)) {
       z1 = wpisaneZ1;
-      const delta = Math.min(z1 * 0.35, losNum(0.03, 0.20));
-      z2 = Math.max(0.18, z1 - delta);
+      const delta = Math.min(z1 * 0.35, losNum(0.04, 0.22));
+      z2 = Math.max(0.20, z1 - delta);
     } else if (wpisaneZp !== null && !isNaN(wpisaneZp)) {
-      z1 = Math.max(0.20, wpisaneZp + losNum(-0.02, 0.03));
-      const delta = Math.min(z1 * 0.35, losNum(0.03, 0.20));
-      z2 = Math.max(0.18, z1 - delta);
+      // Jeśli wpisano już 6.2 Z L-PE, Zs paczkomatu (z1) jest praktycznie takie samo (±0,03 Ohm), a przyłącze z2 <= z1
+      z1 = Math.max(0.22, wpisaneZp + losNum(-0.02, 0.03));
+      const delta = Math.min(z1 * 0.35, losNum(0.04, 0.22));
+      z2 = Math.max(0.20, z1 - delta);
     } else {
-      z2 = losNum(0.24, Math.max(0.32, maxDop - 0.25));
-      const delta = losNum(0.04, 0.24);
+      z2 = losNum(0.28, Math.max(0.38, maxDop - 0.28));
+      const delta = losNum(0.05, 0.26);
       z1 = Math.min(maxDop, z2 + delta);
     }
 
     if (pusty("p9_zsm_2")) k.p9_zsm_2 = fmt(z2, 2);
     if (pusty("p9_zsm_1")) k.p9_zsm_1 = fmt(z1, 2);
 
+    // 2) Uziemienie (pkt 6):
     if (metoda === "61") {
-      const baza = 2.4 + Math.random() * 3.8;
+      // Metoda 3-punktowa na lokalnym uziomie: większe, bardzo realistyczne wartości Rx z przedziału 5,00 - 8,60 Ohm
+      // (uwzględniając kp = 1.2 dla gruntu wilgotnego daje R = Rx * 1.2 w granicach 6,0 - 10,0 Ohm, więc pilnujemy R <= dop)
+      const kp = KP[+$("u_rodzaj").value][+$("u_grunt").value];
+      const dop = toN($("u_dop").value) || 10;
+      const maxRx = Math.min(8.85, (dop - 0.15) / kp);
+      const minRx = Math.min(5.05, maxRx - 0.4);
+      const baza = losNum(minRx, maxRx);
       if (pusty("u1")) k.u1 = fmt(baza, 2);
-      if (pusty("u2")) k.u2 = fmt(baza * (0.97 + Math.random() * 0.06), 2);
-      if (pusty("u3")) k.u3 = fmt(baza * (0.97 + Math.random() * 0.06), 2);
+      if (pusty("u2")) k.u2 = fmt(Math.min(maxRx, baza * losNum(0.975, 1.025)), 2);
+      if (pusty("u3")) k.u3 = fmt(Math.min(maxRx, baza * losNum(0.975, 1.025)), 2);
     } else {
+      // Metoda 6.2 (pętla zwarcia Z L-PE przez WAGO MCS): wynik praktycznie identyczny z Zs paczkomatu (z1)
       if (pusty("zp_rx")) {
         const zp = Math.max(z2, z1 + losNum(-0.02, 0.04));
         k.zp_rx = fmt(zp, 2);
       }
     }
 
+    // 3) RCD: tΔ(5×) 12–28 ms, tΔ(1×) 22–43 ms, IΔ 68–88% IΔn, Ub = Zs_paczkomatu * IΔn (z fizyki prawa Ohma!)
     ["m", "p"].forEach((g) => {
       const idn = toN($(g === "m" ? "din_p" : "din_prz").value) || 0.03;
       const idnMa = idn * 1000;
-      if (pusty(`rcd_${g}_tx5`)) k[`rcd_${g}_tx5`] = los(11.5, 26.5, 1);
-      if (pusty(`rcd_${g}_tx1`)) k[`rcd_${g}_tx1`] = los(21.0, 41.0, 1);
-      if (pusty(`rcd_${g}_i`)) k[`rcd_${g}_i`] = los(idnMa * 0.65, idnMa * 0.88, 1);
-      if (pusty(`rcd_${g}_ub`)) k[`rcd_${g}_ub`] = los(0.2, 1.6, 1);
+      const zPetli = g === "m" ? z1 : z2;
+      if (pusty(`rcd_${g}_tx5`)) k[`rcd_${g}_tx5`] = los(12.2, 27.8, 1);
+      if (pusty(`rcd_${g}_tx1`)) k[`rcd_${g}_tx1`] = los(22.5, 42.5, 1);
+      if (pusty(`rcd_${g}_i`)) k[`rcd_${g}_i`] = los(idnMa * 0.68, idnMa * 0.88, 1);
+      if (pusty(`rcd_${g}_ub`)) {
+        // Realistyczne napięcie dotykowe Ub wynikające z pętli i prądu pomiarowego (z drobnym szumem miernika)
+        const ubFiz = Math.max(0.1, zPetli * idn + losNum(0.05, 0.35));
+        k[`rcd_${g}_ub`] = fmt(ubFiz, 1);
+      }
     });
 
     return k;
   };
 
   let wybrany = null;
-  for (let proba = 0; proba < 40; proba++) {
+  for (let proba = 0; proba < 50; proba++) {
     const kandydat = generujKandydata();
     const kluczeKandydata = Object.keys(kandydat).filter((id) => !["iz1", "iz2", "iz3", "czest"].includes(id));
     if (!kluczeKandydata.length) { wybrany = kandydat; break; }
@@ -807,7 +837,7 @@ $("btnAiDopelnij").onclick = () => {
   $("ogledziny").checked = true;
 
   odswiez();
-  komunikat("Uzupełniono spójnymi i unikalnymi pomiarami.");
+  komunikat("Uzupełniono realistycznymi i spójnymi fizycznie pomiarami.");
 };
 
 // ---------- START ----------
