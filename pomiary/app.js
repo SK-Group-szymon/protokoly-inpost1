@@ -745,7 +745,6 @@ $("btnAiDopelnij").onclick = () => {
     const maxDop = Math.min(zd1 * 0.48, zd2 * 0.48, 1.55);
     const wpisaneZ1 = toN($("p9_zsm_1").value);
     const wpisaneZ2 = toN($("p9_zsm_2").value);
-    const wpisaneZp = metoda === "62" ? toN($("zp_rx").value) : null;
 
     let z2, z1;
     if (wpisaneZ2 !== null && !isNaN(wpisaneZ2)) {
@@ -754,11 +753,6 @@ $("btnAiDopelnij").onclick = () => {
       z1 = wpisaneZ1 !== null && !isNaN(wpisaneZ1) ? wpisaneZ1 : Math.min(zd1 * 0.85, z2 + delta);
     } else if (wpisaneZ1 !== null && !isNaN(wpisaneZ1)) {
       z1 = wpisaneZ1;
-      const delta = Math.min(z1 * 0.35, losNum(0.04, 0.22));
-      z2 = Math.max(0.20, z1 - delta);
-    } else if (wpisaneZp !== null && !isNaN(wpisaneZp)) {
-      // Jeśli wpisano już 6.2 Z L-PE, Zs paczkomatu (z1) jest praktycznie takie samo (±0,03 Ohm), a przyłącze z2 <= z1
-      z1 = Math.max(0.22, wpisaneZp + losNum(-0.02, 0.03));
       const delta = Math.min(z1 * 0.35, losNum(0.04, 0.22));
       z2 = Math.max(0.20, z1 - delta);
     } else {
@@ -770,10 +764,8 @@ $("btnAiDopelnij").onclick = () => {
     if (pusty("p9_zsm_2")) k.p9_zsm_2 = fmt(z2, 2);
     if (pusty("p9_zsm_1")) k.p9_zsm_1 = fmt(z1, 2);
 
-    // 2) Uziemienie (pkt 6):
+    // 2) Uziemienie (pkt 6) – niezależnie od wybranej metody (6.1 czy 6.2) losujemy wartości z przedziału 5,05 – 8,95 Ω:
     if (metoda === "61") {
-      // Metoda 3-punktowa na lokalnym uziomie: większe, bardzo realistyczne wartości Rx z przedziału 5,00 - 8,60 Ohm
-      // (uwzględniając kp = 1.2 dla gruntu wilgotnego daje R = Rx * 1.2 w granicach 6,0 - 10,0 Ohm, więc pilnujemy R <= dop)
       const kp = KP[+$("u_rodzaj").value][+$("u_grunt").value];
       const dop = toN($("u_dop").value) || 10;
       const maxRx = Math.min(8.85, (dop - 0.15) / kp);
@@ -783,10 +775,12 @@ $("btnAiDopelnij").onclick = () => {
       if (pusty("u2")) k.u2 = fmt(Math.min(maxRx, baza * losNum(0.975, 1.025)), 2);
       if (pusty("u3")) k.u3 = fmt(Math.min(maxRx, baza * losNum(0.975, 1.025)), 2);
     } else {
-      // Metoda 6.2 (pętla zwarcia Z L-PE przez WAGO MCS): wynik praktycznie identyczny z Zs paczkomatu (z1)
+      const kp = toN($("zp_kp").value) || 1;
+      const dop = toN($("zp_dop").value) || 10;
+      const maxRx = Math.min(8.95, (dop - 0.15) / kp);
+      const minRx = Math.min(5.05, maxRx - 0.4);
       if (pusty("zp_rx")) {
-        const zp = Math.max(z2, z1 + losNum(-0.02, 0.04));
-        k.zp_rx = fmt(zp, 2);
+        k.zp_rx = fmt(losNum(minRx, maxRx), 2);
       }
     }
 
