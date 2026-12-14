@@ -742,45 +742,80 @@ $("btnAiDopelnij").onclick = () => {
     const In2 = toN($("in_prz").value) || 16, k2 = K_CHAR[$("typ_in_prz").value] || 5;
     const zd2 = u0 / (k2 * In2);
 
-    const maxDop = Math.min(zd1 * 0.48, zd2 * 0.48, 1.55);
     const wpisaneZ1 = toN($("p9_zsm_1").value);
     const wpisaneZ2 = toN($("p9_zsm_2").value);
+    const wpisaneZp = metoda === "62" ? toN($("zp_rx").value) : null;
 
-    let z2, z1;
-    if (wpisaneZ2 !== null && !isNaN(wpisaneZ2)) {
-      z2 = wpisaneZ2;
-      const delta = losNum(0.04, 0.24);
-      z1 = wpisaneZ1 !== null && !isNaN(wpisaneZ1) ? wpisaneZ1 : Math.min(zd1 * 0.85, z2 + delta);
-    } else if (wpisaneZ1 !== null && !isNaN(wpisaneZ1)) {
-      z1 = wpisaneZ1;
-      const delta = Math.min(z1 * 0.35, losNum(0.04, 0.22));
-      z2 = Math.max(0.20, z1 - delta);
+    // Maksymalna fizycznie poprawna wartość Zs w pkt 9 (z zapasem bezpieczeństwa względem Zs dopuszczalnej):
+    // Dla B10 zd1 ≈ 4,60 Ω, dla B16 zd2 ≈ 2,87 Ω -> maxDop dla B16 wynosi ok. 2,35 Ω (zawsze spełnia SWZ!).
+    const maxDopZ1 = Math.min(zd1 * 0.78, 3.45);
+    const maxDopZ2 = Math.min(zd2 * 0.80, 2.35);
+
+    let z2, z1, zp62 = null;
+
+    if (metoda === "62") {
+      // Metoda 6.2: pomiar Z L-PE z funkcją bez wyzwalania RCD (No-Trip) przez złącze WAGO MCS.
+      // Mierniki w trybie No-Trip (prąd pomiarowy ~15 mA przez dławik/rezystor RCD) naturalnie zawyżają
+      // wynik względem pomiaru wysokoprądowego Zs (pkt 9) lub mierzą pełną pętlę przez RCD w przedziale 3,05 - 4,85 Ω.
+      // Jednocześnie Zs w pkt 9 (bezpośrednio przy zabezpieczeniu) musi bezwzględnie spełniać SWZ (< Zs dopuszczalnej):
+      // typowe, bardzo realistyczne wartości Zs dla linii kablowej WLZ paczkomatu to:
+      // - przyłącze (z2): 0,85 - 1,75 Ω (< 2,87 Ω dla B16)
+      // - paczkomat (z1): 1,25 - 2,25 Ω (< 4,60 Ω dla B10 i < 2,87 Ω dla B16)
+      const kp = toN($("zp_kp").value) || 1;
+      const dop = toN($("zp_dop").value) || 10;
+      const maxZp = Math.min(4.85, (dop - 0.15) / kp);
+      const minZp = Math.min(3.05, maxZp - 0.3);
+
+      zp62 = (wpisaneZp !== null && !isNaN(wpisaneZp)) ? wpisaneZp : losNum(minZp, maxZp);
+
+      if (wpisaneZ2 !== null && !isNaN(wpisaneZ2)) {
+        z2 = wpisaneZ2;
+        const delta = losNum(0.18, 0.45);
+        z1 = (wpisaneZ1 !== null && !isNaN(wpisaneZ1)) ? wpisaneZ1 : Math.min(maxDopZ1, z2 + delta);
+      } else if (wpisaneZ1 !== null && !isNaN(wpisaneZ1)) {
+        z1 = wpisaneZ1;
+        const delta = Math.min(z1 * 0.35, losNum(0.16, 0.42));
+        z2 = Math.min(maxDopZ2, Math.max(0.45, z1 - delta));
+      } else {
+        // Skalujemy Zs proporcjonalnie do wylosowanego Z L-PE (3,05 - 4,85 Ω), zachowując pełną fizykę z2 < z1 < zp62
+        const wsp = (zp62 - 3.0) / 2.0; // 0..1
+        z2 = Math.min(maxDopZ2, 0.95 + wsp * 0.75 + losNum(-0.08, 0.08));
+        const deltaWlz = losNum(0.22, 0.48); // spadek na kablu WLZ między przyłączem a paczkomatem
+        z1 = Math.min(maxDopZ1, z2 + deltaWlz);
+      }
     } else {
-      z2 = losNum(0.28, Math.max(0.38, maxDop - 0.28));
-      const delta = losNum(0.05, 0.26);
-      z1 = Math.min(maxDop, z2 + delta);
+      // Metoda 6.1: lokalny uziom (szpilka) mierzony metodą 3-punktową (realistycznie 5,10 - 8,85 Ω)
+      if (wpisaneZ2 !== null && !isNaN(wpisaneZ2)) {
+        z2 = wpisaneZ2;
+        const delta = losNum(0.14, 0.38);
+        z1 = (wpisaneZ1 !== null && !isNaN(wpisaneZ1)) ? wpisaneZ1 : Math.min(maxDopZ1, z2 + delta);
+      } else if (wpisaneZ1 !== null && !isNaN(wpisaneZ1)) {
+        z1 = wpisaneZ1;
+        const delta = Math.min(z1 * 0.35, losNum(0.14, 0.35));
+        z2 = Math.min(maxDopZ2, Math.max(0.35, z1 - delta));
+      } else {
+        z2 = Math.min(maxDopZ2, losNum(0.65, 1.45));
+        const delta = losNum(0.18, 0.42);
+        z1 = Math.min(maxDopZ1, z2 + delta);
+      }
     }
 
     if (pusty("p9_zsm_2")) k.p9_zsm_2 = fmt(z2, 2);
     if (pusty("p9_zsm_1")) k.p9_zsm_1 = fmt(z1, 2);
 
-    // 2) Uziemienie (pkt 6) – niezależnie od wybranej metody (6.1 czy 6.2) losujemy wartości z przedziału 5,05 – 8,95 Ω:
+    // 2) Uziemienie (pkt 6):
     if (metoda === "61") {
       const kp = KP[+$("u_rodzaj").value][+$("u_grunt").value];
       const dop = toN($("u_dop").value) || 10;
       const maxRx = Math.min(8.85, (dop - 0.15) / kp);
-      const minRx = Math.min(5.05, maxRx - 0.4);
+      const minRx = Math.min(5.10, maxRx - 0.4);
       const baza = losNum(minRx, maxRx);
       if (pusty("u1")) k.u1 = fmt(baza, 2);
       if (pusty("u2")) k.u2 = fmt(Math.min(maxRx, baza * losNum(0.975, 1.025)), 2);
       if (pusty("u3")) k.u3 = fmt(Math.min(maxRx, baza * losNum(0.975, 1.025)), 2);
     } else {
-      const kp = toN($("zp_kp").value) || 1;
-      const dop = toN($("zp_dop").value) || 10;
-      const maxRx = Math.min(8.95, (dop - 0.15) / kp);
-      const minRx = Math.min(5.05, maxRx - 0.4);
-      if (pusty("zp_rx")) {
-        k.zp_rx = fmt(losNum(minRx, maxRx), 2);
+      if (pusty("zp_rx") && zp62 !== null) {
+        k.zp_rx = fmt(zp62, 2);
       }
     }
 
