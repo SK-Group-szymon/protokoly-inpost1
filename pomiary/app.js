@@ -712,8 +712,62 @@ $("btnPdf").onclick = async () => {
       else if (w.ok === false) s.zle.forEach(skresl);
     }
     SKRESLENIA.zs.forEach((s) => wybierz(s, o.zs.pola[s.id]));
+
     pisz(5, 428, 96, 24, "N/D");
     pisz(5, 419, 599, 24, "N/D");
+
+    const usunPusta = $("usunPustaStrone") ? $("usunPustaStrone").checked : true;
+
+    if (plikOstatniejStrony) {
+      if (usunPusta && pdf.getPageCount() >= 6) {
+        pdf.removePage(5);
+      }
+
+      const bufSkan = await plikOstatniejStrony.arrayBuffer();
+      const czyPdf = plikOstatniejStrony.type === "application/pdf" || (plikOstatniejStrony.name || "").toLowerCase().endsWith(".pdf");
+
+      if (czyPdf) {
+        const skanPdf = await PDFLib.PDFDocument.load(bufSkan);
+        const skopiowane = await pdf.copyPages(skanPdf, skanPdf.getPageIndices());
+        skopiowane.forEach((str) => pdf.addPage(str));
+      } else {
+        // Zdjęcie z telefonu lub wklejone ze schowka -> konwersja przez canvas do JPEG i dopasowanie do strony A4
+        const imgDataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const canvas = document.createElement("canvas");
+              canvas.width = img.naturalWidth;
+              canvas.height = img.naturalHeight;
+              const ctx = canvas.getContext("2d");
+              ctx.fillStyle = "#ffffff";
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.drawImage(img, 0, 0);
+              resolve(canvas.toDataURL("image/jpeg", 0.92));
+            };
+            img.onerror = reject;
+            img.src = reader.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(plikOstatniejStrony);
+        });
+
+        const jpgBytes = await fetch(imgDataUrl).then((r) => r.arrayBuffer());
+        const osadzonyImg = await pdf.embedJpg(jpgBytes);
+        const a4W = 595.28, a4H = 841.89, marg = 18;
+        const nowaStrona = pdf.addPage([a4W, a4H]);
+        const skala = Math.min((a4W - 2 * marg) / osadzonyImg.width, (a4H - 2 * marg) / osadzonyImg.height);
+        const w = osadzonyImg.width * skala;
+        const h = osadzonyImg.height * skala;
+        nowaStrona.drawImage(osadzonyImg, {
+          x: (a4W - w) / 2,
+          y: (a4H - h) / 2,
+          width: w,
+          height: h,
+        });
+      }
+    }
 
     const bajty = await pdf.save();
     const a = document.createElement("a");
@@ -929,6 +983,64 @@ $("btnAiDopelnij").onclick = () => {
   odswiez();
   komunikat("Uzupełniono realistycznymi i spójnymi fizycznie pomiarami.");
 };
+
+
+// ---------- OSTATNIA STRONA (SKAN / ZDJĘCIE / ВКLEJENIE CTRL+V) ----------
+let plikOstatniejStrony = null;
+
+function ustawPlikOstatniejStrony(plik) {
+  plikOstatniejStrony = plik || null;
+  const podglad = $("podgladOstatniaStrona");
+  const btnUsun = $("btnUsunSkan");
+  if (!podglad) return;
+  if (plikOstatniejStrony) {
+    const nazwa = plikOstatniejStrony.name || "Obraz_ze_schowka.png";
+    const rozmiarKb = Math.round(plikOstatniejStrony.size / 1024);
+    podglad.className = "podp ok";
+    podglad.textContent = `Gotowe do dołączenia: ${nazwa} (${rozmiarKb} KB) – zastąpi pustą 6. stronę przy pobieraniu PDF (5. strona zostaje bez zmian).`;
+    if (btnUsun) btnUsun.classList.remove("ukryte");
+  } else {
+    podglad.className = "podp";
+    podglad.textContent = "Brak wgranego pliku – w PDF pozostanie standardowa 6. strona.";
+    if (btnUsun) btnUsun.classList.add("ukryte");
+    if ($("plikOstatniaStrona")) $("plikOstatniaStrona").value = "";
+  }
+}
+
+if ($("plikOstatniaStrona")) {
+  $("plikOstatniaStrona").addEventListener("change", (e) => {
+    const f = e.target.files?.[0];
+    if (f) {
+      ustawPlikOstatniejStrony(f);
+      komunikat(`Dodano ostatnią stronę: ${f.name}`);
+    }
+  });
+}
+
+if ($("btnUsunSkan")) {
+  $("btnUsunSkan").onclick = () => {
+    ustawPlikOstatniejStrony(null);
+    komunikat("Usunięto wgrany skan ostatniej strony.");
+  };
+}
+
+// Obsługa wklejenia zdjęcia/skanu ze schowka (Ctrl+V) bezpośrednio na stronie
+document.addEventListener("paste", (e) => {
+  const items = e.clipboardData?.items;
+  if (!items) return;
+  for (const item of items) {
+    if (item.type.startsWith("image/")) {
+      const blob = item.getAsFile();
+      if (blob) {
+        const plik = new File([blob], `Skan_wklejony_${new Date().toISOString().slice(0, 10)}.png`, { type: blob.type });
+        ustawPlikOstatniejStrony(plik);
+        komunikat("Wklejono skan ostatniej strony ze schowka!");
+        $("sekOstatniaStrona")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        break;
+      }
+    }
+  }
+});
 
 // ---------- START ----------
 ustawDzisiaj();

@@ -412,6 +412,21 @@
     <label class="checkbox"><input type="checkbox" id="ogledziny"> Oględziny instalacji pozytywne, nie stwierdzono uszkodzeń mocowania</label>
     <p class="info" style="margin:0">Niezaznaczone pola oględzin zostaną w PDF puste – zaznaczysz je ręcznie.</p>
   </section>
+
+  <!-- OSTATNIA STRONA (SKAN Z TELEFONU) -->
+  <section class="karta" id="sekOstatniaStrona">
+    <h2><span>Ostatnia, 6. strona (skan z telefonu)</span></h2>
+    <p class="info" style="margin-top:0">Wgraj skan/zdjęcie podpisanej 6. strony (PDF, JPG, PNG) albo wklej obraz ze schowka (<b>Ctrl+V</b>). Strona 5 zostanie bez zmian, a pusta 6. strona z szablonu zostanie usunięta i zastąpiona Twoim plikiem.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
+      <label class="przycisk-plik" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:600;font-size:14px">
+        📎 Wybierz plik / zdjęcie (PDF, JPG, PNG)
+        <input type="file" id="plikOstatniaStrona" accept="application/pdf,image/*" style="display:none">
+      </label>
+      <button type="button" id="btnUsunSkan" class="ukryte" style="padding:9px 12px;border-radius:8px;border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;font-weight:600;cursor:pointer">✕ Usuń wgrany skan</button>
+    </div>
+    <label class="checkbox" style="margin-top:6px"><input type="checkbox" id="usunPustaStrone" checked> Usuń pustą 6. stronę z szablonu (strona 5 pozostaje bez zmian)</label>
+    <div id="podgladOstatniaStrona" class="podp" style="margin-top:6px">Brak wgranego pliku – w PDF pozostanie standardowa 6. strona.</div>
+  </section>
 </main>
 
 <div class="dol">
