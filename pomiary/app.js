@@ -819,16 +819,30 @@ $("btnAiDopelnij").onclick = () => {
       }
     }
 
-    // 3) RCD: tΔ(5×) 12–28 ms, tΔ(1×) 22–43 ms, IΔ 68–88% IΔn, Ub = Zs_paczkomatu * IΔn (z fizyki prawa Ohma!)
+    // 3) RCD: tΔ(5×) zawsze krótszy niż tΔ(1×) (tΔ5: 10,5–19,5 ms, tΔ1: tΔ5 + 6–18 ms), IΔ 68–88% IΔn, Ub z prawa Ohma
     ["m", "p"].forEach((g) => {
       const idn = toN($(g === "m" ? "din_p" : "din_prz").value) || 0.03;
       const idnMa = idn * 1000;
       const zPetli = g === "m" ? z1 : z2;
-      if (pusty(`rcd_${g}_tx5`)) k[`rcd_${g}_tx5`] = los(12.2, 27.8, 1);
-      if (pusty(`rcd_${g}_tx1`)) k[`rcd_${g}_tx1`] = los(22.5, 42.5, 1);
+      const wpisanyTx5 = toN($(`rcd_${g}_tx5`).value);
+      const wpisanyTx1 = toN($(`rcd_${g}_tx1`).value);
+
+      let tx5, tx1;
+      if (wpisanyTx5 !== null && !isNaN(wpisanyTx5)) {
+        tx5 = wpisanyTx5;
+        tx1 = (wpisanyTx1 !== null && !isNaN(wpisanyTx1)) ? wpisanyTx1 : Math.min(39.5, tx5 + losNum(6.0, 16.5));
+      } else if (wpisanyTx1 !== null && !isNaN(wpisanyTx1)) {
+        tx1 = wpisanyTx1;
+        tx5 = Math.max(9.5, tx1 - losNum(6.0, Math.min(16.5, tx1 - 9.5)));
+      } else {
+        tx5 = losNum(10.5, 19.5);
+        tx1 = tx5 + losNum(6.5, 18.0);
+      }
+
+      if (pusty(`rcd_${g}_tx5`)) k[`rcd_${g}_tx5`] = fmt(tx5, 1);
+      if (pusty(`rcd_${g}_tx1`)) k[`rcd_${g}_tx1`] = fmt(tx1, 1);
       if (pusty(`rcd_${g}_i`)) k[`rcd_${g}_i`] = los(idnMa * 0.68, idnMa * 0.88, 1);
       if (pusty(`rcd_${g}_ub`)) {
-        // Realistyczne napięcie dotykowe Ub wynikające z pętli i prądu pomiarowego (z drobnym szumem miernika)
         const ubFiz = Math.max(0.1, zPetli * idn + losNum(0.05, 0.35));
         k[`rcd_${g}_ub`] = fmt(ubFiz, 1);
       }
