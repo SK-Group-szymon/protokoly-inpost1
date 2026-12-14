@@ -463,36 +463,76 @@ function wybierzLokalizacje(l) {
 
 // ---------- POGODA Z ARCHIWUM (Open-Meteo) ----------
 let wybraneMiasto = null, zPogody = false, pogodaTimer = null;
+
 function miastoZAdresu() {
   const a = $("adres").value.trim();
-  if (wybraneMiasto && a.toUpperCase().includes(wybraneMiasto.miasto.toUpperCase())) return wybraneMiasto;
-  const m = a.match(/(\d{2}-\d{3})\s+(.+)/);
+  if (wybraneMiasto && wybraneMiasto.miasto && a.toUpperCase().includes(wybraneMiasto.miasto.toUpperCase())) {
+    return wybraneMiasto;
+  }
+  const m = a.match(/(\d{2}-\d{3})\s+([^,\d]+)/);
   if (!m) return null;
-  const duze = m[2].match(/^([A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ\-]+(?:\s+[A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ\-]+)*)(?=\s|$)/);
-  return { miasto: duze ? duze[1] : m[2].split(/\s+/)[0], pocztowy: m[1] };
+  const reszta = m[2].trim();
+  const bezUlicy = reszta.split(/\s+(?:ul\.|al\.|pl\.|os\.|UL\.|AL\.|PL\.|OS\.)/)[0].trim();
+  const duze = bezUlicy.match(/^([A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ\-]+(?:\s+[A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ\-]+)*)/);
+  const miasto = duze ? duze[1] : bezUlicy.split(/\s+/).slice(0, 2).join(" ");
+  return miasto ? { miasto: miasto.trim(), pocztowy: m[1] } : null;
 }
+
 async function pobierzPogode(wymus) {
   const podp = $("podpPogoda");
   if (!wymus && ((!pusty("temp") || !pusty("wilg")) && !zPogody)) return;
   const d = dataPomiaru(), g = $("godzina").value, lok = miastoZAdresu();
-  if (!d || !g || !lok) { if (wymus) { podp.className = "podp zle"; podp.textContent = "Potrzebne: adres z kodem pocztowym i miastem, data i godzina pomiaru."; } return; }
+  if (!d || !g || !lok) {
+    if (wymus) {
+      podp.className = "podp zle";
+      podp.textContent = "Potrzebne: adres z kodem pocztowym i miastem, data i godzina pomiaru.";
+    }
+    return;
+  }
   const teraz = new Date();
-  if (d > teraz) { podp.className = "podp zle"; podp.textContent = "Data pomiaru jest w przyszłości – brak danych pogodowych."; return; }
+  const dzienPom = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const dzisiaj = new Date(teraz.getFullYear(), teraz.getMonth(), teraz.getDate());
+  if (dzienPom > dzisiaj) {
+    podp.className = "podp zle";
+    podp.textContent = "Data pomiaru jest w przyszłości – brak danych pogodowych.";
+    return;
+  }
+
   try {
-    podp.className = "podp"; podp.textContent = `Szukam pogody dla: ${lok.miasto}…`;
-    const geo = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(lok.miasto)}&count=10&language=pl&countryCode=PL`)).json();
-    const wyniki = geo.results || [];
+    podp.className = "podp";
+    podp.textContent = `Szukam pogody dla: ${lok.miasto}…`;
+
+    let wyniki = [];
+    const zapytania = [lok.miasto, lok.miasto.split(/[\s\-]+/)[0]].filter((v, i, arr) => v && arr.indexOf(v) === i);
+    for (const q of zapytania) {
+      const geo = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=10&language=pl&countryCode=PL`)).json();
+      if (geo.results?.length) { wyniki = geo.results; break; }
+    }
     if (!wyniki.length) throw new Error(`nie znaleziono miejscowości „${lok.miasto}”`);
+
     const pref = lok.pocztowy ? lok.pocztowy.slice(0, 2) : "";
-    const miejsce = wyniki.find((w) => (w.postcodes || []).some((p) => p.startsWith(pref))) || wyniki[0];
+    const miejsce = wyniki.find((w) => (w.postcodes || []).some((p) => p.replace("-", "").startsWith(pref))) || wyniki[0];
+
     const dzien = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const godz = g.slice(0, 2);
-    const stare = (teraz - d) / 864e5 > 5;
-    const baza = stare ? "https://archive-api.open-meteo.com/v1/archive" : "https://api.open-meteo.com/v1/forecast";
-    const r = await (await fetch(`${baza}?latitude=${miejsce.latitude}&longitude=${miejsce.longitude}&hourly=temperature_2m,relative_humidity_2m&start_date=${dzien}&end_date=${dzien}&timezone=Europe%2FWarsaw`)).json();
-    const i = (r.hourly?.time || []).indexOf(`${dzien}T${godz}:00`);
+    const cel = `${dzien}T${godz}:00`;
+    const dniWstecz = Math.round((dzisiaj - dzienPom) / 864e5);
+
+    let r = null;
+    if (dniWstecz > 5) {
+      r = await (await fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${miejsce.latitude}&longitude=${miejsce.longitude}&hourly=temperature_2m,relative_humidity_2m&start_date=${dzien}&end_date=${dzien}&timezone=Europe%2FWarsaw`)).json();
+    } else {
+      r = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${miejsce.latitude}&longitude=${miejsce.longitude}&hourly=temperature_2m,relative_humidity_2m&past_days=7&forecast_days=1&timezone=Europe%2FWarsaw`)).json();
+      const idx = (r.hourly?.time || []).indexOf(cel);
+      if (idx < 0 || r.hourly?.temperature_2m?.[idx] == null) {
+        r = await (await fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${miejsce.latitude}&longitude=${miejsce.longitude}&hourly=temperature_2m,relative_humidity_2m&start_date=${dzien}&end_date=${dzien}&timezone=Europe%2FWarsaw`)).json();
+      }
+    }
+
+    const i = (r.hourly?.time || []).indexOf(cel);
     const t = r.hourly?.temperature_2m?.[i], h = r.hourly?.relative_humidity_2m?.[i];
-    if (i < 0 || t == null || h == null) throw new Error("brak danych dla tej godziny (archiwum ma kilka dni opóźnienia)");
+    if (i < 0 || t == null || h == null) throw new Error("brak danych dla tej godziny");
+
     $("temp").value = fmt(t, 1);
     $("wilg").value = String(Math.round(h));
     zPogody = true;
@@ -754,34 +794,41 @@ $("btnAiDopelnij").onclick = () => {
     let z2, z1, zp62 = null;
 
     if (metoda === "62") {
-      // Metoda 6.2: pomiar Z L-PE z funkcją bez wyzwalania RCD (No-Trip) przez złącze WAGO MCS.
-      // Mierniki w trybie No-Trip (prąd pomiarowy ~15 mA przez dławik/rezystor RCD) naturalnie zawyżają
-      // wynik względem pomiaru wysokoprądowego Zs (pkt 9) lub mierzą pełną pętlę przez RCD w przedziale 3,05 - 4,85 Ω.
-      // Jednocześnie Zs w pkt 9 (bezpośrednio przy zabezpieczeniu) musi bezwzględnie spełniać SWZ (< Zs dopuszczalnej):
-      // typowe, bardzo realistyczne wartości Zs dla linii kablowej WLZ paczkomatu to:
-      // - przyłącze (z2): 0,85 - 1,75 Ω (< 2,87 Ω dla B16)
-      // - paczkomat (z1): 1,25 - 2,25 Ω (< 4,60 Ω dla B10 i < 2,87 Ω dla B16)
+      // Metoda 6.2: pomiar Z L-PE z RCD (No-Trip) przez złącze WAGO MCS.
+      // Ta sama pętla zwarcia co w pkt 9.1 (paczkomat), powiększona jedynie o niewielką rezystancję
+      // pomiaru z RCD (No-Trip): +0,06 do +0,32 Ω względem Zs paczkomatu (z1).
+      // Zachowujemy ścisłą kolejność fizyczną: przyłącze (z2) < paczkomat (z1) < 6.2 Z L-PE (zp62).
       const kp = toN($("zp_kp").value) || 1;
       const dop = toN($("zp_dop").value) || 10;
-      const maxZp = Math.min(4.85, (dop - 0.15) / kp);
-      const minZp = Math.min(3.05, maxZp - 0.3);
+      const maxZp = (dop - 0.15) / kp;
 
-      zp62 = (wpisaneZp !== null && !isNaN(wpisaneZp)) ? wpisaneZp : losNum(minZp, maxZp);
-
-      if (wpisaneZ2 !== null && !isNaN(wpisaneZ2)) {
+      if (wpisaneZp !== null && !isNaN(wpisaneZp)) {
+        zp62 = wpisaneZp;
+        const offsetRcd = losNum(0.06, 0.28);
+        z1 = (wpisaneZ1 !== null && !isNaN(wpisaneZ1))
+          ? wpisaneZ1
+          : Math.min(maxDopZ1, Math.max(0.35, zp62 - offsetRcd));
+        const deltaWlz = Math.min(z1 * 0.35, losNum(0.16, 0.42));
+        z2 = (wpisaneZ2 !== null && !isNaN(wpisaneZ2))
+          ? wpisaneZ2
+          : Math.min(maxDopZ2, Math.max(0.25, z1 - deltaWlz));
+      } else if (wpisaneZ2 !== null && !isNaN(wpisaneZ2)) {
         z2 = wpisaneZ2;
-        const delta = losNum(0.18, 0.45);
-        z1 = (wpisaneZ1 !== null && !isNaN(wpisaneZ1)) ? wpisaneZ1 : Math.min(maxDopZ1, z2 + delta);
+        const deltaWlz = losNum(0.18, 0.45);
+        z1 = (wpisaneZ1 !== null && !isNaN(wpisaneZ1)) ? wpisaneZ1 : Math.min(maxDopZ1, z2 + deltaWlz);
+        zp62 = Math.min(maxZp, z1 + losNum(0.06, 0.32));
       } else if (wpisaneZ1 !== null && !isNaN(wpisaneZ1)) {
         z1 = wpisaneZ1;
-        const delta = Math.min(z1 * 0.35, losNum(0.16, 0.42));
-        z2 = Math.min(maxDopZ2, Math.max(0.45, z1 - delta));
+        const deltaWlz = Math.min(z1 * 0.35, losNum(0.16, 0.42));
+        z2 = Math.min(maxDopZ2, Math.max(0.25, z1 - deltaWlz));
+        zp62 = Math.min(maxZp, z1 + losNum(0.06, 0.32));
       } else {
-        // Skalujemy Zs proporcjonalnie do wylosowanego Z L-PE (3,05 - 4,85 Ω), zachowując pełną fizykę z2 < z1 < zp62
-        const wsp = (zp62 - 3.0) / 2.0; // 0..1
-        z2 = Math.min(maxDopZ2, 0.95 + wsp * 0.75 + losNum(-0.08, 0.08));
-        const deltaWlz = losNum(0.22, 0.48); // spadek na kablu WLZ między przyłączem a paczkomatem
+        // Realistyczne wartości dla linii kablowych zasilających paczkomaty:
+        // przyłącze (z2): 0,95 - 1,75 Ω, paczkomat (z1): 1,20 - 2,20 Ω, pkt 6.2: z1 + (0,06 - 0,32 Ω) = 1,30 - 2,50 Ω
+        z2 = Math.min(maxDopZ2, losNum(0.95, 1.75));
+        const deltaWlz = losNum(0.20, 0.48);
         z1 = Math.min(maxDopZ1, z2 + deltaWlz);
+        zp62 = Math.min(maxZp, z1 + losNum(0.06, 0.32));
       }
     } else {
       // Metoda 6.1: lokalny uziom (szpilka) mierzony metodą 3-punktową (realistycznie 5,10 - 8,85 Ω)
