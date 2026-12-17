@@ -135,7 +135,7 @@ function ocenPE() {
 
 function ocenUziemienie() {
   if (metoda === "61") {
-    const kp = KP[+$("u_rodzaj").value][+$("u_grunt").value];
+    const kp = 1.2;
     $("u_kp").value = fmt(kp, 1);
     const u = ["u1", "u2", "u3"].map((id) => toN($(id).value));
     const dop = toN($("u_dop").value) || 10;
@@ -906,7 +906,7 @@ $("btnAiDopelnij").onclick = () => {
 
     // 2) Uziemienie (pkt 6):
     if (metoda === "61") {
-      const kp = KP[+$("u_rodzaj").value][+$("u_grunt").value];
+      const kp = 1.2;
       const dop = toN($("u_dop").value) || 10;
       const maxRx = Math.min(8.85, (dop - 0.15) / kp);
       const minRx = Math.min(5.10, maxRx - 0.4);
@@ -1133,6 +1133,10 @@ if ($("plikStaryPdf")) {
       if (!pusty("rcd_p_tx5") || !pusty("rcd_p_tx1")) $("rcd_p_ogl").checked = true;
       if (!pusty("pe_0")) $("ogledziny").checked = true;
 
+      // Wymuś współczynnik kp = 1,2 po wczytaniu PDF (dla pkt 6.1 i 6.2)
+      if ($("zp_kp")) $("zp_kp").value = "1,2";
+      if ($("u_kp")) $("u_kp").value = "1,2";
+
       odswiez();
 
       // Zawsze wytnij i zachowaj 6. stronę (i ew. kolejne) z nienaruszonej kopii bufora
@@ -1160,6 +1164,8 @@ if ($("plikStaryPdf")) {
 }
 
 // ---------- START ----------
+if ($("zp_kp")) $("zp_kp").value = "1,2";
+if ($("u_kp")) $("u_kp").value = "1,2";
 ustawDzisiaj();
 if (!$("godzina").value) $("godzina").value = String(new Date().getHours()).padStart(2, "0") + ":00";
 pokazListe();
