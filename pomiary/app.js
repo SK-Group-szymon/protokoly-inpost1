@@ -985,7 +985,7 @@ $("btnAiDopelnij").onclick = () => {
 };
 
 
-// ---------- OSTATNIA STRONA (SKAN / ZDJĘCIE / WKLEJENIE CTRL+V) ----------
+// ---------- OSTATNIA STRONA (SKAN / ZDJĘCIE / ВКLEJENIE CTRL+V) ----------
 let plikOstatniejStrony = null;
 
 function ustawPlikOstatniejStrony(plik) {
@@ -1043,7 +1043,7 @@ document.addEventListener("paste", (e) => {
 });
 
 
-// ---------- WCZYTANIE POPRZEDNIEGO PDF DO EDYCJI (np. zmiana kp + zachowanie 6. strony) ----------
+// ---------- WCZYTANIE POPRZEDNIEGO PDF DO EDYCJI (edycja str. 1–5, zachowanie str. 6) ----------
 if ($("plikStaryPdf")) {
   $("plikStaryPdf").addEventListener("change", async (e) => {
     const f = e.target.files?.[0];
@@ -1058,10 +1058,15 @@ if ($("plikStaryPdf")) {
 
     try {
       const buf = await f.arrayBuffer();
-      const doc = await pdfjsLib.getDocument({ data: buf }).promise;
+      // Kopia bufora! pdf.js potrafi odłączyć (detach) oryginalny ArrayBuffer podczas pracy workera
+      const bufDlaPdfJs = buf.slice(0);
+      const bufDlaPdfLib = buf.slice(0);
+
+      const doc = await pdfjsLib.getDocument({ data: bufDlaPdfJs }).promise;
+      const liczbaStron = doc.numPages;
       const itemsByPage = {};
 
-      for (let p = 1; p <= Math.min(doc.numPages, 4); p++) {
+      for (let p = 1; p <= Math.min(liczbaStron, 4); p++) {
         const page = await doc.getPage(p);
         const vp = page.getViewport({ scale: 1 });
         const tc = await page.getTextContent();
@@ -1093,7 +1098,6 @@ if ($("plikStaryPdf")) {
         return best;
       };
 
-      // Wyczyść pola przed wczytaniem nowego protokołu
       const polaDoWczytania = Object.keys(POLA).filter(
         (id) => !["rok", "iz_req1", "iz_req2", "iz_req3", "u_rx", "u_r", "zp_r", "p9_in_1", "p9_k_1", "p9_ia_1", "p9_zsd_1", "p9_in_2", "p9_k_2", "p9_ia_2", "p9_zsd_2"].includes(id)
       );
@@ -1116,7 +1120,7 @@ if ($("plikStaryPdf")) {
         }
       }
 
-      // Wykryj metodę 6.1 vs 6.2 na podstawie tego, czy wpisano zp_rx lub u1/u2/u3
+      // Wykryj metodę 6.1 vs 6.2
       const ma62 = !pusty("zp_rx");
       const ma61 = !pusty("u1") || !pusty("u2") || !pusty("u3");
       if (ma62 && !ma61) {
@@ -1125,16 +1129,16 @@ if ($("plikStaryPdf")) {
         ustawMetode("61");
       }
 
-      // Zaznacz domyślnie oględziny jeśli pola są uzupełnione
       if (!pusty("rcd_m_tx5") || !pusty("rcd_m_tx1")) $("rcd_m_ogl").checked = true;
       if (!pusty("rcd_p_tx5") || !pusty("rcd_p_tx1")) $("rcd_p_ogl").checked = true;
       if (!pusty("pe_0")) $("ogledziny").checked = true;
 
       odswiez();
 
-      // Automatycznie wytnij i zachowaj 6. stronę (skan) ze starego PDF-a
-      if (doc.numPages >= 6 && window.PDFLib) {
-        const staryPdfDoc = await PDFLib.PDFDocument.load(buf);
+      // Zawsze wytnij i zachowaj 6. stronę (i ew. kolejne) z nienaruszonej kopii bufora
+      let infoStrona6 = "";
+      if (liczbaStron >= 6 && window.PDFLib) {
+        const staryPdfDoc = await PDFLib.PDFDocument.load(bufDlaPdfLib);
         const nowySkanDoc = await PDFLib.PDFDocument.create();
         const stronyDoSkopiowania = Array.from({ length: staryPdfDoc.getPageCount() - 5 }, (_, i) => i + 5);
         const skopiowane = await nowySkanDoc.copyPages(staryPdfDoc, stronyDoSkopiowania);
@@ -1142,9 +1146,11 @@ if ($("plikStaryPdf")) {
         const skanBytes = await nowySkanDoc.save();
         const skanFile = new File([skanBytes], `Strona6_${f.name}`, { type: "application/pdf" });
         ustawPlikOstatniejStrony(skanFile);
+        if ($("usunPustaStrone")) $("usunPustaStrone").checked = true;
+        infoStrona6 = " + zachowano 6. stronę ze skanu";
       }
 
-      komunikat(`Wczytano ${wczytano} pól z „${f.name}” (z zachowaną 6. stroną). Zmień np. kp i kliknij „Pobierz PDF”.`, 7000);
+      komunikat(`Wczytano ${wczytano} pól z „${f.name}”${infoStrona6}. Zmień np. kp i kliknij „Pobierz PDF”.`, 7000);
       $("blok62")?.closest("section")?.scrollIntoView({ behavior: "smooth", block: "center" });
     } catch (err) {
       console.error(err);
