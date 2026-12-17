@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Protokół pomiarów – paczkomaty NG Outdoor</title>
 <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
@@ -109,6 +110,14 @@
   header.gora p { color: rgba(255, 255, 255, .85); }
   header.gora button { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .45); color: #fff; }
   header.gora button:hover { background: rgba(255, 255, 255, .28); }
+  header.gora .przycisk-hdr {
+    font: inherit; font-size: 15px; font-weight: 700; min-height: 44px; padding: 8px 14px; border-radius: 8px; cursor: pointer;
+    border: 1.5px solid rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .16); color: #fff;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  header.gora .przycisk-hdr:hover { background: rgba(255, 255, 255, .28); }
+  header.gora .przycisk-hdr input { display: none; }
+
   main { gap: 16px; padding: 16px 12px; }
   main > section:nth-of-type(1) { --kolor: #00838f; --kolor-tlo: #e3f5f6; }
   main > section:nth-of-type(2) { --kolor: #6d4aff; --kolor-tlo: #f1edff; }
@@ -178,6 +187,7 @@
     <p>Paczkomaty seria 13 NG Outdoor · wymagania wg instrukcji A5</p>
   </div>
   <div class="wiersz">
+    <label class="przycisk-hdr" title="Wczytaj wcześniej wygenerowany protokół PDF, aby zmienić np. współczynnik kp i pobrać ponownie">📥 Wczytaj PDF do edycji<input type="file" id="plikStaryPdf" accept="application/pdf"></label>
     <button type="button" id="btnAiDopelnij" title="Uzupełnij brakujące pomiary unikalnymi, realistycznymi wartościami zgodnymi z normą">✨ AI dopełnij</button>
     <button type="button" id="btnSkasujPola" title="Wyczyść pomiary w sekcjach 2 oraz 4–9">🧹 Skasuj pola</button>
     <button type="button" id="btnHistoria" title="Przeglądaj i wczytuj zapisane protokoły">📜 Historia (<span id="licznikHist">0</span>)</button>
